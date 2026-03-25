@@ -1,0 +1,114 @@
+.changes-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.change-item {
+  display: flex;
+  gap: 16px;
+  padding: 18px 20px;
+}
+
+.change-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+.change-icon.add {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.change-icon.edit {
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+.change-icon.delete {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.change-icon.design {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.change-content {
+  flex: 1;
+}
+
+.change-content h4 {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.change-content p {
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+
+.change-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.change-meta .dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--text-secondary);
+}
+
+.changes-filters {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+
+.changes-empty {
+  text-align: center;
+  padding: 48px 24px;
+  color: var(--text-secondary);
+}
+
+.changes-empty .empty-icon {
+  font-size: 48px;
+  margin-bottom: 16px;
+  opacity: 0.5;
+}
+
+.changes-empty h3 {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 6px;
+}
+
+.undo-btn {
+  padding: 4px 10px;
+  font-size: 12px;
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+  transition: all var(--transition);
+}
+
+.undo-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}

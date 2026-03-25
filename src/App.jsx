@@ -1,0 +1,79 @@
+import { useState, useEffect } from 'react';
+import { Routes, Route } from 'react-router-dom';
+import axios from 'axios';
+import Navbar from './components/Navbar';
+import Dashboard from './pages/Dashboard';
+import GuestList from './pages/GuestList';
+import SeatingArrangement from './pages/SeatingArrangement';
+import SiteDesign from './pages/SiteDesign';
+import Changes from './pages/Changes';
+import UserManagement from './pages/UserManagement';
+import AuthPage from './pages/AuthPage';
+import './style/global.css';
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+
+function App() {
+  const [user, setUser] = useState(null);
+  const [checking, setChecking] = useState(true);
+
+  useEffect(() => {
+    const token = localStorage.getItem('token');
+    if (!token) {
+      setChecking(false);
+      return;
+    }
+
+    axios.get(`${API_URL}/auth/me`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+      .then(res => setUser(res.data))
+      .catch(() => {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+      })
+      .finally(() => setChecking(false));
+  }, []);
+
+  const handleLogin = (userData) => {
+    setUser(userData);
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    setUser(null);
+  };
+
+  if (checking) {
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', fontFamily: 'Heebo, sans-serif', color: '#6b7280' }}>
+        טוען...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <AuthPage onLogin={handleLogin} />;
+  }
+
+  return (
+    <div className="app-layout">
+      <Navbar user={user} onLogout={handleLogout} />
+      <main className="main-content">
+        <Routes>
+          <Route path="/" element={<Dashboard />} />
+          <Route path="/guests" element={<GuestList />} />
+          <Route path="/seating" element={<SeatingArrangement />} />
+          <Route path="/design" element={<SiteDesign />} />
+          <Route path="/changes" element={<Changes />} />
+          {user?.role === 'superadmin' && (
+            <Route path="/users" element={<UserManagement />} />
+          )}
+        </Routes>
+      </main>
+    </div>
+  );
+}
+
+export default App;

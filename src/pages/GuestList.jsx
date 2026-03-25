@@ -1,0 +1,688 @@
+import { useState, useEffect, useRef } from 'react';
+import axios from 'axios';
+import * as XLSX from 'xlsx';
+import { HiOutlineMagnifyingGlass, HiOutlinePencilSquare, HiOutlineTrash, HiOutlinePlus, HiOutlineXMark, HiOutlineArrowUpTray, HiOutlineArrowDownTray, HiOutlineChatBubbleLeftRight, HiOutlinePaperAirplane, HiOutlineSignal, HiOutlineQrCode } from 'react-icons/hi2';
+import '../style/guestlist.css';
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+const API = `${API_URL}/guests`;
+const WA_API = `${API_URL}/whatsapp`;
+
+const statusMap = {
+  'מאושר': 'badge-success',
+  'ממתין': 'badge-warning',
+  'לא מגיע': 'badge-danger',
+};
+
+const filters = ['הכל', 'מאושר', 'ממתין', 'לא מגיע'];
+
+function GuestList() {
+  const [guests, setGuests] = useState([]);
+  const [search, setSearch] = useState('');
+  const [activeFilter, setActiveFilter] = useState('הכל');
+  const [showModal, setShowModal] = useState(false);
+  const [editingGuest, setEditingGuest] = useState(null);
+  const [form, setForm] = useState({ fullName: '', phone: '', numberOfGuests: 1, side: 'חתן', status: 'ממתין' });
+  const [uploadMsg, setUploadMsg] = useState(null);
+  const fileInputRef = useRef(null);
+  const [showWaModal, setShowWaModal] = useState(false);
+  const [waTarget, setWaTarget] = useState(null); // null = send to all, guest object = send to one
+  const [waMessage, setWaMessage] = useState('');
+  const [waInvitationUrl, setWaInvitationUrl] = useState('');
+  const [waSending, setWaSending] = useState(false);
+  const [waResult, setWaResult] = useState(null);
+  const [waConnected, setWaConnected] = useState(false);
+  const [showQrModal, setShowQrModal] = useState(false);
+  const [qrCode, setQrCode] = useState(null);
+  const [qrLoading, setQrLoading] = useState(false);
+  const [selectedIds, setSelectedIds] = useState(new Set());
+
+  useEffect(() => {
+    fetchGuests();
+    checkWaStatus();
+  }, []);
+
+  // Poll WhatsApp status every 5s when QR modal is open
+  useEffect(() => {
+    if (!showQrModal) return;
+    const interval = setInterval(async () => {
+      try {
+        const { data } = await axios.get(`${WA_API}/status`);
+        setWaConnected(data.isReady);
+        if (data.isReady) {
+          setShowQrModal(false);
+          setQrCode(null);
+        } else if (data.hasQR) {
+          const qrRes = await axios.get(`${WA_API}/qr`);
+          if (qrRes.data.qr) setQrCode(qrRes.data.qr);
+        }
+      } catch {}
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [showQrModal]);
+
+  const checkWaStatus = async () => {
+    try {
+      const { data } = await axios.get(`${WA_API}/status`);
+      setWaConnected(data.isReady);
+    } catch {}
+  };
+
+  const openQrModal = async () => {
+    setShowQrModal(true);
+    setQrLoading(true);
+    setQrCode(null);
+    try {
+      const statusRes = await axios.get(`${WA_API}/status`);
+      setWaConnected(statusRes.data.isReady);
+      if (statusRes.data.isReady) {
+        setQrLoading(false);
+        return;
+      }
+      if (statusRes.data.hasQR) {
+        const qrRes = await axios.get(`${WA_API}/qr`);
+        if (qrRes.data.qr) setQrCode(qrRes.data.qr);
+      }
+    } catch {}
+    setQrLoading(false);
+  };
+
+  const disconnectWhatsApp = async () => {
+    try {
+      await axios.post(`${WA_API}/logout`);
+      setWaConnected(false);
+      setShowQrModal(false);
+    } catch (err) {
+      console.error('שגיאה בהתנתקות', err);
+    }
+  };
+
+  const fetchGuests = async () => {
+    try {
+      const { data } = await axios.get(API);
+      setGuests(data);
+    } catch (err) {
+      console.error('שגיאה בטעינת מוזמנים', err);
+    }
+  };
+
+  const filteredGuests = guests.filter(g => {
+    const s = search.toLowerCase();
+    const matchSearch = g.fullName.toLowerCase().includes(s) || g.phone.toLowerCase().includes(s);
+    const matchFilter = activeFilter === 'הכל' || g.status === activeFilter;
+    return matchSearch && matchFilter;
+  });
+
+  const totalGuests = guests.reduce((sum, g) => sum + g.numberOfGuests, 0);
+  const confirmedGuests = guests.filter(g => g.status === 'מאושר').reduce((sum, g) => sum + g.numberOfGuests, 0);
+
+  const openAddModal = () => {
+    setEditingGuest(null);
+    setForm({ fullName: '', phone: '', numberOfGuests: 1, side: 'חתן', status: 'ממתין' });
+    setShowModal(true);
+  };
+
+  const openEditModal = (guest) => {
+    setEditingGuest(guest);
+    setForm({ fullName: guest.fullName, phone: guest.phone, numberOfGuests: guest.numberOfGuests, side: guest.side, status: guest.status });
+    setShowModal(true);
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!form.fullName.trim()) return;
+
+    try {
+      if (editingGuest) {
+        const { data } = await axios.put(`${API}/${editingGuest._id}`, form);
+        setGuests(prev => prev.map(g => g._id === editingGuest._id ? data : g));
+      } else {
+        const { data } = await axios.post(API, form);
+        setGuests(prev => [...prev, data]);
+      }
+      setShowModal(false);
+    } catch (err) {
+      console.error('שגיאה בשמירה', err);
+    }
+  };
+
+  const deleteGuest = async (id) => {
+    try {
+      await axios.delete(`${API}/${id}`);
+      setGuests(prev => prev.filter(g => g._id !== id));
+    } catch (err) {
+      console.error('שגיאה במחיקה', err);
+    }
+  };
+
+  const handleExcelUpload = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async (evt) => {
+      try {
+        const workbook = XLSX.read(evt.target.result, { type: 'array' });
+        const sheet = workbook.Sheets[workbook.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(sheet);
+
+        const nameCol = ['name', 'שם', 'Name', 'NAME', 'fullName', 'שם מלא'];
+        const telCol = ['tel', 'phone', 'טלפון', 'Tel', 'Phone', 'TEL', 'PHONE'];
+        const sideCol = ['side', 'צד', 'Side', 'SIDE'];
+        const guestsCol = ['numberOfGuests', 'מספר אורחים', 'guests', 'אורחים', 'Guests', 'GUESTS'];
+        const statusCol = ['status', 'סטטוס', 'Status', 'STATUS'];
+
+        const findCol = (row, options) => {
+          for (const key of options) {
+            if (row[key] !== undefined) return key;
+          }
+          return null;
+        };
+
+        if (rows.length === 0) {
+          setUploadMsg({ type: 'error', text: 'הקובץ ריק' });
+          return;
+        }
+
+        const nKey = findCol(rows[0], nameCol);
+        const tKey = findCol(rows[0], telCol);
+        const sKey = findCol(rows[0], sideCol);
+        const gKey = findCol(rows[0], guestsCol);
+        const stKey = findCol(rows[0], statusCol);
+
+        if (!nKey) {
+          setUploadMsg({ type: 'error', text: 'לא נמצאה עמודת "name" או "שם" בקובץ' });
+          return;
+        }
+
+        const validRows = rows.filter(row => row[nKey] && String(row[nKey]).trim());
+        let addedCount = 0;
+
+        const parseSide = (val) => {
+          if (!val) return 'חתן';
+          const s = String(val).trim();
+          if (s === 'כלה' || s === 'צד כלה') return 'כלה';
+          return 'חתן';
+        };
+
+        const parseGuests = (val) => {
+          if (!val) return 1;
+          const n = parseInt(val, 10);
+          return n >= 1 ? n : 1;
+        };
+
+        const parseStatus = (val) => {
+          if (!val) return 'ממתין';
+          const s = String(val).trim();
+          if (['מאושר', 'לא מגיע', 'ממתין'].includes(s)) return s;
+          return 'ממתין';
+        };
+
+        for (const row of validRows) {
+          const guestData = {
+            fullName: String(row[nKey]).trim(),
+            phone: tKey && row[tKey] ? String(row[tKey]).trim() : '',
+            numberOfGuests: gKey ? parseGuests(row[gKey]) : 1,
+            side: sKey ? parseSide(row[sKey]) : 'חתן',
+            status: stKey ? parseStatus(row[stKey]) : 'ממתין',
+          };
+          try {
+            const { data } = await axios.post(API, guestData);
+            setGuests(prev => [...prev, data]);
+            addedCount++;
+          } catch {
+            // skip failed rows
+          }
+        }
+
+        setUploadMsg({ type: 'success', text: `נוספו ${addedCount} מוזמנים מהקובץ` });
+      } catch {
+        setUploadMsg({ type: 'error', text: 'שגיאה בקריאת הקובץ' });
+      }
+    };
+    reader.readAsArrayBuffer(file);
+    e.target.value = '';
+    setTimeout(() => setUploadMsg(null), 4000);
+  };
+
+  const getInitials = (name) => {
+    const parts = name.split(' ');
+    return parts.length > 1 ? parts[0][0] + parts[1][0] : parts[0][0];
+  };
+
+  const exportToExcel = () => {
+    const data = guests.map(g => ({
+      'שם מלא': g.fullName,
+      'טלפון': g.phone,
+      'מספר אורחים': g.numberOfGuests,
+      'צד': g.side,
+      'סטטוס': g.status,
+      'הזמנות נשלחו': g.whatsappSentCount || 0,
+    }));
+    const ws = XLSX.utils.json_to_sheet(data);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'מוזמנים');
+    XLSX.writeFile(wb, 'רשימת_מוזמנים.xlsx');
+  };
+
+  const toggleSelect = (id) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    if (selectedIds.size === filteredGuests.length) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(filteredGuests.map(g => g._id)));
+    }
+  };
+
+  const openWaModal = (guest = null) => {
+    setWaTarget(guest);
+    setWaMessage('');
+    setWaResult(null);
+    setShowWaModal(true);
+  };
+
+  const openWaModalForSelected = () => {
+    setWaTarget('selected');
+    setWaMessage('');
+    setWaResult(null);
+    setShowWaModal(true);
+  };
+
+  const handleSendWhatsApp = async () => {
+    if (!waMessage.trim()) return;
+    setWaSending(true);
+    setWaResult(null);
+    const invUrl = waInvitationUrl.trim() || undefined;
+    try {
+      if (waTarget === 'selected') {
+        const { data } = await axios.post(`${WA_API}/send-all`, { message: waMessage, invitationUrl: invUrl, guestIds: [...selectedIds] });
+        const sent = data.results.filter(r => r.status === 'sent').length;
+        const failed = data.results.filter(r => r.status === 'failed').length;
+        setWaResult({ type: 'success', text: `נשלחו: ${sent} | נכשלו: ${failed}` });
+        setSelectedIds(new Set());
+      } else if (waTarget) {
+        await axios.post(`${WA_API}/send`, { phone: waTarget.phone, message: waMessage, invitationUrl: invUrl });
+        setWaResult({ type: 'success', text: `ההודעה נשלחה ל-${waTarget.fullName}` });
+      } else {
+        const { data } = await axios.post(`${WA_API}/send-all`, { message: waMessage, invitationUrl: invUrl });
+        const sent = data.results.filter(r => r.status === 'sent').length;
+        const failed = data.results.filter(r => r.status === 'failed').length;
+        setWaResult({ type: 'success', text: `נשלחו: ${sent} | נכשלו: ${failed}` });
+      }
+      await fetchGuests();
+    } catch (err) {
+      setWaResult({ type: 'error', text: err.response?.data?.error || 'שגיאה בשליחת ההודעה' });
+    }
+    setWaSending(false);
+  };
+
+  return (
+    <div>
+      <div className="page-header">
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div>
+            <h1>רשימת מוזמנים</h1>
+            <p>ניהול המוזמנים לחתונה — {guests.length} מוזמנים, {totalGuests} אורחים סה"כ</p>
+          </div>
+          <button className={`wa-status-btn ${waConnected ? 'connected' : 'disconnected'}`} onClick={openQrModal}>
+            <HiOutlineSignal />
+            {waConnected ? 'WhatsApp מחובר' : 'חבר WhatsApp'}
+          </button>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="guestlist-toolbar">
+          <div className="guestlist-search">
+            <HiOutlineMagnifyingGlass className="search-icon" />
+            <input
+              type="text"
+              placeholder="חיפוש לפי שם או טלפון..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+
+          <div className="guestlist-filters">
+            {filters.map(f => (
+              <button
+                key={f}
+                className={`filter-btn ${activeFilter === f ? 'active' : ''}`}
+                onClick={() => setActiveFilter(f)}
+              >
+                {f}
+              </button>
+            ))}
+          </div>
+
+          <button className="btn btn-primary" onClick={openAddModal}>
+            <HiOutlinePlus /> הוספת מוזמן
+          </button>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".xlsx,.xls,.csv"
+            style={{ display: 'none' }}
+            onChange={handleExcelUpload}
+          />
+          <button className="btn btn-outline" style={{ display: 'flex', alignItems: 'center', gap: 6 }} onClick={() => fileInputRef.current.click()}>
+            <HiOutlineArrowUpTray /> העלאת Excel
+          </button>
+
+          <button className="btn btn-outline" style={{ display: 'flex', alignItems: 'center', gap: 6 }} onClick={exportToExcel}>
+            <HiOutlineArrowDownTray /> ייצוא ל-Excel
+          </button>
+
+          <button className="btn btn-whatsapp" onClick={() => openWaModal()}>
+            <HiOutlineChatBubbleLeftRight /> שלח לכולם
+          </button>
+
+          {selectedIds.size > 0 && (
+            <button className="btn btn-whatsapp" onClick={openWaModalForSelected}>
+              <HiOutlinePaperAirplane /> שלח ל-{selectedIds.size} נבחרים
+            </button>
+          )}
+        </div>
+
+        {uploadMsg && (
+          <div style={{
+            padding: '12px 20px',
+            borderRadius: 8,
+            fontSize: 14,
+            fontWeight: 500,
+            marginBottom: 16,
+            background: uploadMsg.type === 'success' ? '#f0fdf4' : '#fef2f2',
+            color: uploadMsg.type === 'success' ? '#16a34a' : '#dc2626',
+            border: `1px solid ${uploadMsg.type === 'success' ? '#16a34a' : '#dc2626'}`,
+          }}>
+            {uploadMsg.text}
+          </div>
+        )}
+
+        <div className="guest-table-wrapper">
+          <table className="guest-table">
+            <thead>
+              <tr>
+                <th style={{ width: 40 }}>
+                  <input
+                    type="checkbox"
+                    checked={filteredGuests.length > 0 && selectedIds.size === filteredGuests.length}
+                    onChange={toggleSelectAll}
+                  />
+                </th>
+                <th>שם</th>
+                <th>טלפון</th>
+                <th>מספר אורחים</th>
+                <th>צד</th>
+                <th>סטטוס</th>
+                <th>שולחן</th>
+                <th>הזמנות נשלחו</th>
+                <th>פעולות</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredGuests.map(guest => (
+                <tr key={guest._id} style={selectedIds.has(guest._id) ? { background: 'var(--primary-light, #fdf2f8)' } : {}}>
+                  <td>
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.has(guest._id)}
+                      onChange={() => toggleSelect(guest._id)}
+                    />
+                  </td>
+                  <td>
+                    <div className="guest-name-cell">
+                      <div className="guest-avatar">{getInitials(guest.fullName)}</div>
+                      {guest.fullName}
+                    </div>
+                  </td>
+                  <td>{guest.phone}</td>
+                  <td>{guest.numberOfGuests}</td>
+                  <td>{guest.side}</td>
+                  <td><span className={`badge ${statusMap[guest.status]}`}>{guest.status}</span></td>
+                  <td>
+                    {guest.tableNumber ? (
+                      <span className="badge badge-info">שולחן {guest.tableNumber}</span>
+                    ) : (
+                      <span className="badge badge-warning">לא שובץ</span>
+                    )}
+                  </td>
+                  <td>
+                    <span className={`badge ${guest.whatsappSentCount > 0 ? 'badge-success' : 'badge-warning'}`}>
+                      {guest.whatsappSentCount || 0}
+                    </span>
+                  </td>
+                  <td>
+                    <div className="guest-actions">
+                      <button className="guest-action-btn whatsapp" onClick={() => openWaModal(guest)} title="שלח בוואצאפ">
+                        <HiOutlinePaperAirplane />
+                      </button>
+                      <button className="guest-action-btn" onClick={() => openEditModal(guest)} title="עריכה">
+                        <HiOutlinePencilSquare />
+                      </button>
+                      <button className="guest-action-btn delete" onClick={() => deleteGuest(guest._id)} title="מחיקה">
+                        <HiOutlineTrash />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="guest-summary">
+          <span>מציג {filteredGuests.length} מתוך {guests.length} מוזמנים</span>
+          <span>{confirmedGuests} אורחים מאושרים מתוך {totalGuests}</span>
+        </div>
+      </div>
+
+      {showModal && (
+        <div className="modal-overlay" onClick={() => setShowModal(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>{editingGuest ? 'עריכת מוזמן' : 'הוספת מוזמן חדש'}</h3>
+              <button className="modal-close" onClick={() => setShowModal(false)}>
+                <HiOutlineXMark />
+              </button>
+            </div>
+            <form onSubmit={handleSubmit}>
+              <div className="modal-body">
+                <div className="form-group">
+                  <label>שם מלא</label>
+                  <input
+                    type="text"
+                    value={form.fullName}
+                    onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+                    placeholder="הכנס שם מלא"
+                    required
+                  />
+                </div>
+                <div className="form-row">
+                  <div className="form-group">
+                    <label>טלפון</label>
+                    <input
+                      type="tel"
+                      value={form.phone}
+                      onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                      placeholder="050-0000000"
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>מספר אורחים</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="20"
+                      value={form.numberOfGuests}
+                      onChange={(e) => setForm({ ...form, numberOfGuests: parseInt(e.target.value) || 1 })}
+                    />
+                  </div>
+                </div>
+                <div className="form-row">
+                  <div className="form-group">
+                    <label>צד</label>
+                    <select value={form.side} onChange={(e) => setForm({ ...form, side: e.target.value })}>
+                      <option value="חתן">חתן</option>
+                      <option value="כלה">כלה</option>
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label>סטטוס</label>
+                    <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
+                      <option value="ממתין">ממתין</option>
+                      <option value="מאושר">מאושר</option>
+                      <option value="לא מגיע">לא מגיע</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+              <div className="modal-footer">
+                <button type="submit" className="btn btn-primary">
+                  {editingGuest ? 'שמירת שינויים' : 'הוספה'}
+                </button>
+                <button type="button" className="btn btn-outline" onClick={() => setShowModal(false)}>
+                  ביטול
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {showWaModal && (
+        <div className="modal-overlay" onClick={() => setShowWaModal(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>{waTarget === 'selected' ? `שליחת הודעה ל-${selectedIds.size} מוזמנים נבחרים` : waTarget ? `שליחת הודעה ל-${waTarget.fullName}` : 'שליחת הודעה לכל המוזמנים'}</h3>
+              <button className="modal-close" onClick={() => setShowWaModal(false)}>
+                <HiOutlineXMark />
+              </button>
+            </div>
+            <div className="modal-body">
+              {!waTarget && (
+                <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 8 }}>
+                  ההודעה תישלח ל-{guests.length} מוזמנים ברשימה
+                </p>
+              )}
+              {waTarget === 'selected' && (
+                <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 8 }}>
+                  ההודעה תישלח ל-{selectedIds.size} מוזמנים שנבחרו
+                </p>
+              )}
+              <div className="form-group">
+                <label>קישור לאתר ההזמנה</label>
+                <input
+                  type="text"
+                  value={waInvitationUrl}
+                  onChange={(e) => setWaInvitationUrl(e.target.value)}
+                  placeholder="https://your-wedding-site.com"
+                  dir="ltr"
+                  style={{ width: '100%' }}
+                />
+                <p style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>
+                  הקישור ישלח אוטומטית עם מספר הטלפון של כל מוזמן — כך השם שלו יופיע אוטומטית באתר
+                </p>
+              </div>
+              <div className="form-group">
+                <label>תוכן ההודעה</label>
+                <textarea
+                  rows={4}
+                  value={waMessage}
+                  onChange={(e) => setWaMessage(e.target.value)}
+                  placeholder={'היי {name} 💍\nאתם מוזמנים לחתונה שלנו!\nלאישור הגעה:\n{link}'}
+                  style={{ resize: 'vertical', width: '100%' }}
+                />
+                <p style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>
+                  {'השתמשו ב-{name} לשם המוזמן ו-{link} לקישור אישי עם אישור הגעה'}
+                </p>
+              </div>
+              {waResult && (
+                <div style={{
+                  padding: '10px 16px',
+                  borderRadius: 8,
+                  fontSize: 13,
+                  fontWeight: 500,
+                  marginTop: 8,
+                  background: waResult.type === 'success' ? '#f0fdf4' : '#fef2f2',
+                  color: waResult.type === 'success' ? '#16a34a' : '#dc2626',
+                  border: `1px solid ${waResult.type === 'success' ? '#16a34a' : '#dc2626'}`,
+                }}>
+                  {waResult.text}
+                </div>
+              )}
+            </div>
+            <div className="modal-footer">
+              <button
+                className="btn btn-whatsapp"
+                onClick={handleSendWhatsApp}
+                disabled={waSending || !waMessage.trim()}
+              >
+                {waSending ? 'שולח...' : <><HiOutlinePaperAirplane /> שלח בוואצאפ</>}
+              </button>
+              <button type="button" className="btn btn-outline" onClick={() => setShowWaModal(false)}>
+                ביטול
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showQrModal && (
+        <div className="modal-overlay" onClick={() => setShowQrModal(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 400 }}>
+            <div className="modal-header">
+              <h3><HiOutlineQrCode style={{ verticalAlign: 'middle', marginLeft: 6 }} /> חיבור WhatsApp</h3>
+              <button className="modal-close" onClick={() => setShowQrModal(false)}>
+                <HiOutlineXMark />
+              </button>
+            </div>
+            <div className="modal-body" style={{ textAlign: 'center' }}>
+              {waConnected ? (
+                <div className="wa-connected-box">
+                  <div style={{ fontSize: 48, marginBottom: 12 }}>\u2705</div>
+                  <h3 style={{ color: '#16a34a', marginBottom: 4 }}>WhatsApp מחובר!</h3>
+                  <p style={{ color: 'var(--text-secondary)', fontSize: 13, marginBottom: 16 }}>אתה מוכן לשלוח הודעות</p>
+                  <button
+                    className="btn btn-danger"
+                    onClick={disconnectWhatsApp}
+                  >
+                    התנתק מ-WhatsApp
+                  </button>
+                </div>
+              ) : qrLoading ? (
+                <p style={{ padding: '40px 0', color: 'var(--text-secondary)' }}>טוען QR Code...</p>
+              ) : qrCode ? (
+                <div>
+                  <p style={{ marginBottom: 16, fontSize: 13, color: 'var(--text-secondary)' }}>סרוק את הקוד עם אפליקציית WhatsApp בנייד</p>
+                  <img
+                    src={`https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(qrCode)}`}
+                    alt="WhatsApp QR Code"
+                    style={{ width: 250, height: 250, borderRadius: 12, border: '2px solid var(--border-light)' }}
+                  />
+                  <p style={{ marginTop: 12, fontSize: 12, color: 'var(--text-secondary)' }}>ממתין לחיבור אוטומטי...</p>
+                </div>
+              ) : (
+                <div style={{ padding: '40px 0' }}>
+                  <p style={{ color: 'var(--text-secondary)', marginBottom: 8 }}>אין QR Code זמין</p>
+                  <p style={{ fontSize: 12, color: 'var(--text-secondary)' }}>וודא שהשרת רץ ונסה שוב</p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default GuestList;
