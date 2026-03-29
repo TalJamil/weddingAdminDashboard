@@ -1,0 +1,136 @@
+.blessings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 20px;
+}
+
+.blessing-card {
+  padding: 20px;
+  transition: transform var(--transition), box-shadow var(--transition);
+}
+
+.blessing-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+.blessing-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.blessing-author {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.blessing-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--primary-light);
+  color: var(--primary-dark);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.blessing-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+
+.blessing-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.blessing-date {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.blessing-delete-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  color: var(--text-secondary);
+  font-size: 16px;
+  transition: all var(--transition);
+  border: none;
+  cursor: pointer;
+}
+
+.blessing-delete-btn:hover {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.blessing-content {
+  position: relative;
+  padding: 16px;
+  background: var(--bg);
+  border-radius: var(--radius-sm);
+  border-right: 3px solid var(--primary);
+}
+
+.blessing-content p {
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--text);
+  white-space: pre-wrap;
+}
+
+.blessing-quote-icon {
+  position: absolute;
+  top: -8px;
+  left: -8px;
+  font-size: 20px;
+  color: var(--primary);
+  background: var(--bg-card);
+  border-radius: 50%;
+  padding: 4px;
+}
+
+.blessings-empty {
+  text-align: center;
+  padding: 64px 24px;
+  color: var(--text-secondary);
+}
+
+.blessings-empty .empty-icon {
+  font-size: 56px;
+  margin-bottom: 16px;
+  opacity: 0.6;
+}
+
+.blessings-empty h3 {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 8px;
+}
+
+.blessings-empty p {
+  font-size: 14px;
+}
+
+@media (max-width: 768px) {
+  .blessings-grid {
+    grid-template-columns: 1fr;
+  }
+}

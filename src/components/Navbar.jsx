@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom';
-import { HiOutlineHome, HiOutlineUsers, HiOutlineTableCells, HiOutlinePaintBrush, HiOutlineClipboardDocumentList, HiOutlineArrowRightOnRectangle, HiOutlineShieldCheck } from 'react-icons/hi2';
+import { HiOutlineHome, HiOutlineUsers, HiOutlineTableCells, HiOutlinePaintBrush, HiOutlineClipboardDocumentList, HiOutlineArrowRightOnRectangle, HiOutlineShieldCheck, HiOutlineHeart } from 'react-icons/hi2';
 import '../style/navbar.css';
 
 function Navbar({ user, onLogout }) {
@@ -33,6 +33,12 @@ function Navbar({ user, onLogout }) {
           <NavLink to="/design" className={({ isActive }) => `navbar-link ${isActive ? 'active' : ''}`}>
             <span className="icon"><HiOutlinePaintBrush /></span>
             עיצוב האתר
+          </NavLink>
+        </li>
+        <li>
+          <NavLink to="/blessings" className={({ isActive }) => `navbar-link ${isActive ? 'active' : ''}`}>
+            <span className="icon"><HiOutlineHeart /></span>
+            ברכות
           </NavLink>
         </li>
         <li>
