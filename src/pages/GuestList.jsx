@@ -22,7 +22,7 @@ function GuestList() {
   const [activeFilter, setActiveFilter] = useState('הכל');
   const [showModal, setShowModal] = useState(false);
   const [editingGuest, setEditingGuest] = useState(null);
-  const [form, setForm] = useState({ fullName: '', phone: '', numberOfGuests: 1, side: 'חתן', status: 'ממתין' });
+  const [form, setForm] = useState({ fullName: '', phone: '', numberOfGuests: 1, side: 'חתן', status: 'ממתין', language: 'he' });
   const [uploadMsg, setUploadMsg] = useState(null);
   const fileInputRef = useRef(null);
   const [showWaModal, setShowWaModal] = useState(false);
@@ -118,13 +118,13 @@ function GuestList() {
 
   const openAddModal = () => {
     setEditingGuest(null);
-    setForm({ fullName: '', phone: '', numberOfGuests: 1, side: 'חתן', status: 'ממתין' });
+    setForm({ fullName: '', phone: '', numberOfGuests: 1, side: 'חתן', status: 'ממתין', language: 'he' });
     setShowModal(true);
   };
 
   const openEditModal = (guest) => {
     setEditingGuest(guest);
-    setForm({ fullName: guest.fullName, phone: guest.phone, numberOfGuests: guest.numberOfGuests, side: guest.side, status: guest.status });
+    setForm({ fullName: guest.fullName, phone: guest.phone, numberOfGuests: guest.numberOfGuests, side: guest.side, status: guest.status, language: guest.language || 'he' });
     setShowModal(true);
   };
 
@@ -171,6 +171,7 @@ function GuestList() {
         const sideCol = ['side', 'צד', 'Side', 'SIDE'];
         const guestsCol = ['numberOfGuests', 'מספר אורחים', 'guests', 'אורחים', 'Guests', 'GUESTS'];
         const statusCol = ['status', 'סטטוס', 'Status', 'STATUS'];
+        const langCol = ['language', 'שפה', 'Language', 'LANGUAGE', 'lang'];
 
         const findCol = (row, options) => {
           for (const key of options) {
@@ -189,6 +190,7 @@ function GuestList() {
         const sKey = findCol(rows[0], sideCol);
         const gKey = findCol(rows[0], guestsCol);
         const stKey = findCol(rows[0], statusCol);
+        const lKey = findCol(rows[0], langCol);
 
         if (!nKey) {
           setUploadMsg({ type: 'error', text: 'לא נמצאה עמודת "name" או "שם" בקובץ' });
@@ -218,6 +220,16 @@ function GuestList() {
           return 'ממתין';
         };
 
+        const parseLang = (val) => {
+          if (!val) return 'he';
+          const s = String(val).trim().toLowerCase();
+          if (['he', 'en', 'it'].includes(s)) return s;
+          if (s === 'עברית' || s === 'hebrew') return 'he';
+          if (s === 'אנגלית' || s === 'english') return 'en';
+          if (s === 'איטלקית' || s === 'italian' || s === 'italiano') return 'it';
+          return 'he';
+        };
+
         for (const row of validRows) {
           const guestData = {
             fullName: String(row[nKey]).trim(),
@@ -225,6 +237,7 @@ function GuestList() {
             numberOfGuests: gKey ? parseGuests(row[gKey]) : 1,
             side: sKey ? parseSide(row[sKey]) : 'חתן',
             status: stKey ? parseStatus(row[stKey]) : 'ממתין',
+            language: lKey ? parseLang(row[lKey]) : 'he',
           };
           try {
             const { data } = await axios.post(API, guestData);
@@ -257,6 +270,7 @@ function GuestList() {
       'מספר אורחים': g.numberOfGuests,
       'צד': g.side,
       'סטטוס': g.status,
+      'שפה': g.language || 'he',
       'הזמנות נשלחו': g.whatsappSentCount || 0,
     }));
     const ws = XLSX.utils.json_to_sheet(data);
@@ -424,6 +438,7 @@ function GuestList() {
                 <th>מספר אורחים</th>
                 <th>צד</th>
                 <th>סטטוס</th>
+                <th>שפה</th>
                 <th>שולחן</th>
                 <th>הזמנות נשלחו</th>
                 <th>פעולות</th>
@@ -449,6 +464,11 @@ function GuestList() {
                   <td>{guest.numberOfGuests}</td>
                   <td>{guest.side}</td>
                   <td><span className={`badge ${statusMap[guest.status]}`}>{guest.status}</span></td>
+                  <td>
+                    <span className="badge badge-info">
+                      {guest.language === 'it' ? '🇮🇹' : guest.language === 'en' ? '🇬🇧' : '🇮🇱'}
+                    </span>
+                  </td>
                   <td>
                     {guest.tableNumber ? (
                       <span className="badge badge-info">שולחן {guest.tableNumber}</span>
@@ -544,6 +564,14 @@ function GuestList() {
                       <option value="לא מגיע">לא מגיע</option>
                     </select>
                   </div>
+                </div>
+                <div className="form-group">
+                  <label>שפה</label>
+                  <select value={form.language} onChange={(e) => setForm({ ...form, language: e.target.value })}>
+                    <option value="he">🇮🇱 עברית</option>
+                    <option value="en">🇬🇧 English</option>
+                    <option value="it">🇮🇹 Italiano</option>
+                  </select>
                 </div>
               </div>
               <div className="modal-footer">
