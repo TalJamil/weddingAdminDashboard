@@ -40,6 +40,9 @@ function GuestList() {
   useEffect(() => {
     fetchGuests();
     checkWaStatus();
+    // Poll WhatsApp status every 10s
+    const interval = setInterval(checkWaStatus, 10000);
+    return () => clearInterval(interval);
   }, []);
 
   // Poll WhatsApp status every 5s when QR modal is open
