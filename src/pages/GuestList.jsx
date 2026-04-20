@@ -57,6 +57,9 @@ function GuestList() {
   const [bulkRowsToAdd, setBulkRowsToAdd] = useState(5);
   const [bulkOtherDesc, setBulkOtherDesc] = useState('');
 
+  // Delete confirmation modal
+  const [deleteModal, setDeleteModal] = useState(null); // { mode: 'selected' | 'all', typed: '' }
+
   useEffect(() => {
     fetchGuests();
     checkWaStatus();
@@ -254,6 +257,31 @@ function GuestList() {
       setUploadMsg({ type: 'error', text: err.response?.data?.error || 'שגיאה במחיקה' });
       setTimeout(() => setUploadMsg(null), 4000);
     }
+  };
+
+  const confirmDeleteSelected = () => setDeleteModal({ mode: 'selected', typed: '' });
+  const confirmDeleteAll = () => setDeleteModal({ mode: 'all', typed: '' });
+
+  const executeDelete = async () => {
+    if (!deleteModal) return;
+    try {
+      if (deleteModal.mode === 'selected') {
+        const { data } = await axios.post(`${API}/bulk-delete`, { ids: [...selectedIds] });
+        const deleted = new Set([...selectedIds]);
+        setGuests(prev => prev.filter(g => !deleted.has(g._id)));
+        setSelectedIds(new Set());
+        setUploadMsg({ type: 'success', text: `נמחקו ${data.deletedCount} מוזמנים` });
+      } else {
+        const { data } = await axios.post(`${API}/bulk-delete`, { deleteAll: true });
+        setGuests([]);
+        setSelectedIds(new Set());
+        setUploadMsg({ type: 'success', text: `נמחקו ${data.deletedCount} מוזמנים` });
+      }
+    } catch (err) {
+      setUploadMsg({ type: 'error', text: err.response?.data?.error || 'שגיאה במחיקה' });
+    }
+    setDeleteModal(null);
+    setTimeout(() => setUploadMsg(null), 4000);
   };
 
   const handleExcelUpload = (e) => {
@@ -631,7 +659,7 @@ function GuestList() {
             <button
               className="btn btn-outline"
               style={{ color: '#dc2626', borderColor: '#dc2626' }}
-              onClick={deleteSelectedGuests}
+              onClick={confirmDeleteSelected}
             >
               <HiOutlineTrash /> מחק {selectedIds.size} נבחרים
             </button>
@@ -641,7 +669,7 @@ function GuestList() {
             <button
               className="btn btn-outline"
               style={{ color: '#dc2626', borderColor: '#dc2626' }}
-              onClick={deleteAllGuests}
+              onClick={confirmDeleteAll}
               title="מחיקת כל המוזמנים"
             >
               <HiOutlineTrash /> מחק את כולם
@@ -1310,6 +1338,79 @@ function GuestList() {
                   <p style={{ fontSize: 12, color: 'var(--text-secondary)' }}>וודא שהשרת רץ ונסה שוב</p>
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deleteModal && (
+        <div className="modal-overlay" onClick={() => setDeleteModal(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460 }}>
+            <div className="modal-header" style={{ borderBottomColor: '#fecaca' }}>
+              <h3 style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#dc2626' }}>
+                <HiOutlineTrash /> {deleteModal.mode === 'all' ? 'מחיקת כל המוזמנים' : 'מחיקת מוזמנים נבחרים'}
+              </h3>
+              <button className="modal-close" onClick={() => setDeleteModal(null)}>
+                <HiOutlineXMark />
+              </button>
+            </div>
+            <div className="modal-body">
+              <div style={{
+                padding: '14px 16px',
+                background: '#fef2f2',
+                border: '1px solid #fecaca',
+                borderRadius: 10,
+                marginBottom: 14,
+                display: 'flex',
+                gap: 10,
+                alignItems: 'flex-start',
+              }}>
+                <div style={{
+                  width: 36, height: 36, borderRadius: '50%',
+                  background: '#fee2e2', color: '#dc2626',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  flexShrink: 0, fontSize: 20,
+                }}>⚠️</div>
+                <div style={{ fontSize: 13, color: '#991b1b', lineHeight: 1.6 }}>
+                  {deleteModal.mode === 'all' ? (
+                    <>
+                      פעולה זו תמחק <strong>את כל {guests.length} המוזמנים</strong> באופן בלתי הפיך.<br />
+                      לאישור הקלד למטה: <strong>מחק הכל</strong>
+                    </>
+                  ) : (
+                    <>
+                      האם אתה בטוח שברצונך למחוק <strong>{selectedIds.size} מוזמנים נבחרים</strong>?<br />
+                      לא ניתן לבטל פעולה זו.
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {deleteModal.mode === 'all' && (
+                <div className="form-group">
+                  <input
+                    type="text"
+                    autoFocus
+                    value={deleteModal.typed}
+                    onChange={(e) => setDeleteModal({ ...deleteModal, typed: e.target.value })}
+                    placeholder='הקלד "מחק הכל" כאישור'
+                    style={{ width: '100%', borderColor: '#fca5a5' }}
+                  />
+                </div>
+              )}
+            </div>
+            <div className="modal-footer">
+              <button
+                className="btn btn-primary"
+                style={{ background: '#dc2626', borderColor: '#dc2626' }}
+                onClick={executeDelete}
+                disabled={deleteModal.mode === 'all' && deleteModal.typed !== 'מחק הכל'}
+              >
+                <HiOutlineTrash /> {deleteModal.mode === 'all' ? 'מחק את כולם' : `מחק ${selectedIds.size}`}
+              </button>
+              <button type="button" className="btn btn-outline" onClick={() => setDeleteModal(null)}>
+                ביטול
+              </button>
             </div>
           </div>
         </div>
