@@ -166,6 +166,38 @@ function GuestList() {
     }
   };
 
+  const deleteSelectedGuests = async () => {
+    if (selectedIds.size === 0) return;
+    if (!window.confirm(`האם אתה בטוח שברצונך למחוק ${selectedIds.size} מוזמנים נבחרים?`)) return;
+    try {
+      const { data } = await axios.post(`${API}/bulk-delete`, { ids: [...selectedIds] });
+      const deleted = new Set([...selectedIds]);
+      setGuests(prev => prev.filter(g => !deleted.has(g._id)));
+      setSelectedIds(new Set());
+      setUploadMsg({ type: 'success', text: `נמחקו ${data.deletedCount} מוזמנים` });
+      setTimeout(() => setUploadMsg(null), 4000);
+    } catch (err) {
+      setUploadMsg({ type: 'error', text: err.response?.data?.error || 'שגיאה במחיקה' });
+      setTimeout(() => setUploadMsg(null), 4000);
+    }
+  };
+
+  const deleteAllGuests = async () => {
+    if (guests.length === 0) return;
+    const txt = window.prompt(`פעולה זו תמחק את כל ${guests.length} המוזמנים באופן בלתי הפיך!\nלאישור הקלד: מחק הכל`);
+    if (txt !== 'מחק הכל') return;
+    try {
+      const { data } = await axios.post(`${API}/bulk-delete`, { deleteAll: true });
+      setGuests([]);
+      setSelectedIds(new Set());
+      setUploadMsg({ type: 'success', text: `נמחקו ${data.deletedCount} מוזמנים` });
+      setTimeout(() => setUploadMsg(null), 4000);
+    } catch (err) {
+      setUploadMsg({ type: 'error', text: err.response?.data?.error || 'שגיאה במחיקה' });
+      setTimeout(() => setUploadMsg(null), 4000);
+    }
+  };
+
   const handleExcelUpload = (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -503,6 +535,27 @@ function GuestList() {
           {selectedIds.size > 0 && (
             <button className="btn btn-whatsapp" onClick={openWaModalForSelected}>
               <HiOutlinePaperAirplane /> שלח ל-{selectedIds.size} נבחרים
+            </button>
+          )}
+
+          {selectedIds.size > 0 && (
+            <button
+              className="btn btn-outline"
+              style={{ color: '#dc2626', borderColor: '#dc2626' }}
+              onClick={deleteSelectedGuests}
+            >
+              <HiOutlineTrash /> מחק {selectedIds.size} נבחרים
+            </button>
+          )}
+
+          {guests.length > 0 && (
+            <button
+              className="btn btn-outline"
+              style={{ color: '#dc2626', borderColor: '#dc2626' }}
+              onClick={deleteAllGuests}
+              title="מחיקת כל המוזמנים"
+            >
+              <HiOutlineTrash /> מחק את כולם
             </button>
           )}
         </div>
