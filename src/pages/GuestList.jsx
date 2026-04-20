@@ -163,8 +163,8 @@ function GuestList() {
     let matchCategory = true;
     if (activeCategoryFilter !== 'הכל') {
       if (activeCategoryFilter.startsWith('אחר: ')) {
-        const desc = activeCategoryFilter.slice(4);
-        matchCategory = g.category === 'אחר' && (g.categoryDescription || '') === desc;
+        const desc = activeCategoryFilter.slice('אחר: '.length).trim();
+        matchCategory = g.category === 'אחר' && (g.categoryDescription || '').trim() === desc;
       } else if (activeCategoryFilter === 'אחר') {
         matchCategory = g.category === 'אחר' && !g.categoryDescription;
       } else if (activeCategoryFilter === 'ללא תיאור') {
