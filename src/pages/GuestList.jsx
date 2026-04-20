@@ -336,7 +336,7 @@ function GuestList() {
     setBulkResult(null);
     try {
       const { data, status } = await axios.post(`${API}/bulk`, { guests: valid }, {
-        validateStatus: (s) => s >= 200 && s < 300 || s === 207,
+        validateStatus: (s) => (s >= 200 && s < 300) || s === 207,
       });
       if (data.inserted?.length) {
         setGuests(prev => [...prev, ...data.inserted]);
@@ -344,22 +344,25 @@ function GuestList() {
         await fetchGuests();
       }
       const added = data.insertedCount || data.inserted?.length || 0;
-      if (status === 207 || data.warning) {
+      const skipped = Array.isArray(data.skipped) ? data.skipped : [];
+      if (status === 207 || skipped.length > 0) {
         setBulkResult({
-          type: 'error',
-          text: `נוספו ${added} מוזמנים, ${data.skippedCount || 0} נכשלו${data.warning ? ' — ' + data.warning : ''}`,
+          type: 'warning',
+          text: `נוספו ${added} מוזמנים, ${skipped.length} דולגו`,
+          skipped,
         });
       } else {
         setBulkResult({ type: 'success', text: `נוספו ${added} מוזמנים בהצלחה` });
       }
-      setBulkRows([emptyBulkRow(), emptyBulkRow(), emptyBulkRow()]);
+      if (added > 0) {
+        setBulkRows([emptyBulkRow(), emptyBulkRow(), emptyBulkRow()]);
+      }
     } catch (err) {
       const d = err.response?.data;
       setBulkResult({
         type: 'error',
-        text: d?.error
-          ? `${d.error}${d.insertedCount ? ` (נוספו ${d.insertedCount})` : ''}`
-          : 'שגיאה בהוספת המוזמנים',
+        text: d?.error || 'שגיאה בהוספת המוזמנים',
+        skipped: Array.isArray(d?.skipped) ? d.skipped : [],
       });
     }
     setBulkSaving(false);
@@ -879,16 +882,30 @@ function GuestList() {
 
               {bulkResult && (
                 <div style={{
-                  padding: '10px 16px',
+                  padding: '12px 16px',
                   borderRadius: 8,
                   fontSize: 13,
-                  fontWeight: 500,
                   marginTop: 12,
-                  background: bulkResult.type === 'success' ? '#f0fdf4' : '#fef2f2',
-                  color: bulkResult.type === 'success' ? '#16a34a' : '#dc2626',
-                  border: `1px solid ${bulkResult.type === 'success' ? '#16a34a' : '#dc2626'}`,
+                  background: bulkResult.type === 'success' ? '#f0fdf4' : bulkResult.type === 'warning' ? '#fffbeb' : '#fef2f2',
+                  color: bulkResult.type === 'success' ? '#16a34a' : bulkResult.type === 'warning' ? '#b45309' : '#dc2626',
+                  border: `1px solid ${bulkResult.type === 'success' ? '#16a34a' : bulkResult.type === 'warning' ? '#f59e0b' : '#dc2626'}`,
                 }}>
-                  {bulkResult.text}
+                  <div style={{ fontWeight: 600, marginBottom: bulkResult.skipped?.length ? 8 : 0 }}>
+                    {bulkResult.text}
+                  </div>
+                  {bulkResult.skipped?.length > 0 && (
+                    <ul style={{ margin: 0, paddingInlineStart: 20, maxHeight: 160, overflowY: 'auto' }}>
+                      {bulkResult.skipped.map((s, i) => (
+                        <li key={i} style={{ marginBottom: 4 }}>
+                          {s.row ? <strong>שורה {s.row}: </strong> : null}
+                          {s.fullName ? <span>{s.fullName}</span> : null}
+                          {s.phone ? <span style={{ color: 'var(--text-secondary)' }}> ({s.phone})</span> : null}
+                          {' — '}
+                          <span>{s.reason}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               )}
             </div>
