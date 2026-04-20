@@ -315,6 +315,13 @@ function GuestList() {
     setBulkRows(prev => prev.length === 1 ? [emptyBulkRow()] : prev.filter((_, i) => i !== idx));
   };
 
+  const removeEmptyBulkRows = () => {
+    setBulkRows(prev => {
+      const filled = prev.filter(r => r.fullName.trim());
+      return filled.length === 0 ? [emptyBulkRow()] : filled;
+    });
+  };
+
   const handleBulkSubmit = async () => {
     const valid = bulkRows
       .map(r => ({
@@ -875,6 +882,17 @@ function GuestList() {
                 <button type="button" className="btn btn-outline" onClick={addBulkRow}>
                   <HiOutlinePlus /> שורה בודדת
                 </button>
+                {bulkRows.some(r => !r.fullName.trim()) && (
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    style={{ color: '#dc2626', borderColor: '#dc2626' }}
+                    onClick={removeEmptyBulkRows}
+                    title="הסרת כל השורות הריקות"
+                  >
+                    <HiOutlineTrash /> מחק {bulkRows.filter(r => !r.fullName.trim()).length} שורות ריקות
+                  </button>
+                )}
                 <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                   סה"כ {bulkRows.filter(r => r.fullName.trim()).length} מוזמנים מלאים מתוך {bulkRows.length} שורות
                 </span>
