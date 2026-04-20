@@ -347,6 +347,10 @@ function GuestList() {
     setBulkRows(prev => prev.map(r => ({ ...r, language: lang })));
   };
 
+  const applyDefaultSide = (side) => {
+    setBulkRows(prev => prev.map(r => ({ ...r, side })));
+  };
+
   const removeBulkRow = (idx) => {
     setBulkRows(prev => prev.length === 1 ? [emptyBulkRow()] : prev.filter((_, i) => i !== idx));
   };
@@ -853,6 +857,25 @@ function GuestList() {
                 <button type="button" className="btn btn-outline" onClick={() => applyDefaultLanguage('it')}>🇮🇹 Italiano</button>
                 <span style={{ fontSize: 11, color: 'var(--text-secondary)', marginInlineStart: 4 }}>
                   הלחיצה תחיל את השפה על כל השורות במודל
+                </span>
+              </div>
+
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '10px 14px',
+                background: 'var(--bg-secondary, #f9fafb)',
+                border: '1px solid var(--border-light, #e5e7eb)',
+                borderRadius: 8,
+                marginBottom: 12,
+                flexWrap: 'wrap',
+              }}>
+                <label style={{ fontSize: 13, fontWeight: 500 }}>צד ברירת מחדל לכולם:</label>
+                <button type="button" className="btn btn-outline" onClick={() => applyDefaultSide('חתן')}>חתן 🤵</button>
+                <button type="button" className="btn btn-outline" onClick={() => applyDefaultSide('כלה')}>כלה 👰</button>
+                <span style={{ fontSize: 11, color: 'var(--text-secondary)', marginInlineStart: 4 }}>
+                  הלחיצה תחיל את הצד על כל השורות במודל
                 </span>
               </div>
               <div style={{ overflowX: 'auto', maxHeight: '55vh' }}>
