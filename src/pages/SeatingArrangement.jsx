@@ -8,6 +8,34 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 const API = `${API_URL}/guests`;
 const TABLES_API = `${API_URL}/tables`;
 
+const categoryColors = {
+  'משפחה': { bg: '#fce7f3', color: '#9d174d', border: '#f9a8d4' },
+  'חברים': { bg: '#dbeafe', color: '#1e40af', border: '#93c5fd' },
+  'צבא': { bg: '#dcfce7', color: '#166534', border: '#86efac' },
+  'עבודה': { bg: '#fef3c7', color: '#92400e', border: '#fcd34d' },
+  'אחר': { bg: '#ede9fe', color: '#5b21b6', border: '#c4b5fd' },
+};
+
+function CategoryTag({ guest, size = 'sm' }) {
+  if (!guest?.category) return null;
+  const label = guest.category === 'אחר' && guest.categoryDescription ? guest.categoryDescription : guest.category;
+  const c = categoryColors[guest.category] || { bg: '#f3f4f6', color: '#374151', border: '#d1d5db' };
+  return (
+    <span style={{
+      display: 'inline-flex',
+      alignItems: 'center',
+      padding: size === 'xs' ? '1px 6px' : '2px 8px',
+      borderRadius: 999,
+      fontSize: size === 'xs' ? 10 : 11,
+      fontWeight: 600,
+      background: c.bg,
+      color: c.color,
+      border: `1px solid ${c.border}`,
+      whiteSpace: 'nowrap',
+    }}>{label}</span>
+  );
+}
+
 function SeatingArrangement() {
   const [guests, setGuests] = useState([]);
   const [tables, setTables] = useState([]);
@@ -210,6 +238,7 @@ function SeatingArrangement() {
                 onDragStart={() => handleDragStart(guest._id)}
               >
                 <span className="chip-name">{guest.fullName}</span>
+                <CategoryTag guest={guest} />
                 <span className="chip-side">{guest.side}</span>
               </div>
             )) : (
@@ -262,7 +291,10 @@ function SeatingArrangement() {
                     if (!g) return null;
                     return (
                       <div key={guestId} className="table-guest-item">
-                        <span>{g.fullName}</span>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          {g.fullName}
+                          <CategoryTag guest={g} size="xs" />
+                        </span>
                         <button
                           className="remove-guest-btn"
                           onClick={() => removeGuestFromTable(guestId, table.number)}
