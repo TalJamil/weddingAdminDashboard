@@ -452,10 +452,6 @@ function SiteDesign() {
             <label>{L.receptionTitle}</label>
             <input type="text" value={getVal('receptionTitle')} onChange={e => setVal('receptionTitle', e.target.value)} placeholder={editLang !== 'he' ? config.receptionTitle : ''} />
           </div>
-          <div className="form-group">
-            <label>{L.receptionDesc}</label>
-            <input type="text" value={getVal('receptionDesc')} onChange={e => setVal('receptionDesc', e.target.value)} placeholder={editLang !== 'he' ? config.receptionDesc : ''} />
-          </div>
           {editLang === 'he' && (
           <div className="form-group">
             <label>{L.ceremonyTime}</label>
@@ -465,24 +461,6 @@ function SiteDesign() {
           <div className="form-group">
             <label>{L.ceremonyTitle}</label>
             <input type="text" value={getVal('ceremonyTitle')} onChange={e => setVal('ceremonyTitle', e.target.value)} placeholder={editLang !== 'he' ? config.ceremonyTitle : ''} />
-          </div>
-          <div className="form-group">
-            <label>{L.ceremonyDesc}</label>
-            <input type="text" value={getVal('ceremonyDesc')} onChange={e => setVal('ceremonyDesc', e.target.value)} placeholder={editLang !== 'he' ? config.ceremonyDesc : ''} />
-          </div>
-          {editLang === 'he' && (
-          <div className="form-group">
-            <label>{L.partyTime}</label>
-            <input type="text" value={config.partyTime} onChange={e => handleChange('partyTime', e.target.value)} />
-          </div>
-          )}
-          <div className="form-group">
-            <label>{L.partyTitle}</label>
-            <input type="text" value={getVal('partyTitle')} onChange={e => setVal('partyTitle', e.target.value)} placeholder={editLang !== 'he' ? config.partyTitle : ''} />
-          </div>
-          <div className="form-group">
-            <label>{L.partyDesc}</label>
-            <input type="text" value={getVal('partyDesc')} onChange={e => setVal('partyDesc', e.target.value)} placeholder={editLang !== 'he' ? config.partyDesc : ''} />
           </div>
         </div>
         {sectionActions('event')}
