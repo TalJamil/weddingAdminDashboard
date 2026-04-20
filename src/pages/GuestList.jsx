@@ -343,6 +343,10 @@ function GuestList() {
     setBulkRows(prev => [...prev, ...Array.from({ length: n }, emptyBulkRow)]);
   };
 
+  const applyDefaultLanguage = (lang) => {
+    setBulkRows(prev => prev.map(r => ({ ...r, language: lang })));
+  };
+
   const removeBulkRow = (idx) => {
     setBulkRows(prev => prev.length === 1 ? [emptyBulkRow()] : prev.filter((_, i) => i !== idx));
   };
@@ -831,6 +835,26 @@ function GuestList() {
               <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 12 }}>
                 ניתן להוסיף כמה מוזמנים שרוצים בבת אחת. שורות ריקות (ללא שם) יתעלמו אוטומטית.
               </p>
+
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '10px 14px',
+                background: 'var(--bg-secondary, #f9fafb)',
+                border: '1px solid var(--border-light, #e5e7eb)',
+                borderRadius: 8,
+                marginBottom: 12,
+                flexWrap: 'wrap',
+              }}>
+                <label style={{ fontSize: 13, fontWeight: 500 }}>שפת ברירת מחדל לכולם:</label>
+                <button type="button" className="btn btn-outline" onClick={() => applyDefaultLanguage('he')}>🇮🇱 עברית</button>
+                <button type="button" className="btn btn-outline" onClick={() => applyDefaultLanguage('en')}>🇬🇧 English</button>
+                <button type="button" className="btn btn-outline" onClick={() => applyDefaultLanguage('it')}>🇮🇹 Italiano</button>
+                <span style={{ fontSize: 11, color: 'var(--text-secondary)', marginInlineStart: 4 }}>
+                  הלחיצה תחיל את השפה על כל השורות במודל
+                </span>
+              </div>
               <div style={{ overflowX: 'auto', maxHeight: '55vh' }}>
                 <table className="guest-table" style={{ minWidth: 800 }}>
                   <thead>
