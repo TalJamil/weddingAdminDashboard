@@ -34,6 +34,7 @@ function GuestList() {
   const [editingGuest, setEditingGuest] = useState(null);
   const [form, setForm] = useState({ fullName: '', phone: '', numberOfGuests: 1, side: 'חתן', status: 'ממתין', language: 'he', category: '', categoryDescription: '' });
   const [activeCategoryFilter, setActiveCategoryFilter] = useState('הכל');
+  const [activeSideFilter, setActiveSideFilter] = useState('הכל');
   const [uploadMsg, setUploadMsg] = useState(null);
   const fileInputRef = useRef(null);
   const [showWaModal, setShowWaModal] = useState(false);
@@ -160,6 +161,7 @@ function GuestList() {
     const s = search.toLowerCase();
     const matchSearch = g.fullName.toLowerCase().includes(s) || g.phone.toLowerCase().includes(s);
     const matchFilter = activeFilter === 'הכל' || g.status === activeFilter;
+    const matchSide = activeSideFilter === 'הכל' || g.side === activeSideFilter;
     let matchCategory = true;
     if (activeCategoryFilter !== 'הכל') {
       if (activeCategoryFilter.startsWith('אחר: ')) {
@@ -173,7 +175,7 @@ function GuestList() {
         matchCategory = g.category === activeCategoryFilter;
       }
     }
-    return matchSearch && matchFilter && matchCategory;
+    return matchSearch && matchFilter && matchSide && matchCategory;
   });
 
   const totalGuests = guests.reduce((sum, g) => sum + g.numberOfGuests, 0);
@@ -708,6 +710,19 @@ function GuestList() {
             })}
           </div>
         )}
+
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12, alignItems: 'center' }}>
+          <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-secondary)' }}>סינון לפי צד:</span>
+          {['הכל', 'חתן', 'כלה'].map(s => (
+            <button
+              key={s}
+              className={`filter-btn ${activeSideFilter === s ? 'active' : ''}`}
+              onClick={() => setActiveSideFilter(s)}
+            >
+              {s}
+            </button>
+          ))}
+        </div>
 
         {uploadMsg && (
           <div style={{
