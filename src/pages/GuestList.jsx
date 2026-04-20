@@ -16,13 +16,24 @@ const statusMap = {
 
 const filters = ['הכל', 'מאושר', 'ממתין', 'לא מגיע'];
 
+const CATEGORY_OPTIONS = ['משפחה', 'חברים', 'צבא', 'עבודה', 'אחר'];
+
+const categoryColors = {
+  'משפחה': { bg: '#fce7f3', color: '#be185d', border: '#f9a8d4' },
+  'חברים': { bg: '#dbeafe', color: '#1d4ed8', border: '#93c5fd' },
+  'צבא': { bg: '#dcfce7', color: '#15803d', border: '#86efac' },
+  'עבודה': { bg: '#fef3c7', color: '#b45309', border: '#fcd34d' },
+  'אחר': { bg: '#f3e8ff', color: '#7e22ce', border: '#d8b4fe' },
+};
+
 function GuestList() {
   const [guests, setGuests] = useState([]);
   const [search, setSearch] = useState('');
   const [activeFilter, setActiveFilter] = useState('הכל');
   const [showModal, setShowModal] = useState(false);
   const [editingGuest, setEditingGuest] = useState(null);
-  const [form, setForm] = useState({ fullName: '', phone: '', numberOfGuests: 1, side: 'חתן', status: 'ממתין', language: 'he' });
+  const [form, setForm] = useState({ fullName: '', phone: '', numberOfGuests: 1, side: 'חתן', status: 'ממתין', language: 'he', category: '', categoryDescription: '' });
+  const [activeCategoryFilter, setActiveCategoryFilter] = useState('הכל');
   const [uploadMsg, setUploadMsg] = useState(null);
   const fileInputRef = useRef(null);
   const [showWaModal, setShowWaModal] = useState(false);
@@ -38,12 +49,13 @@ function GuestList() {
   const [selectedIds, setSelectedIds] = useState(new Set());
 
   // Bulk add state
-  const emptyBulkRow = () => ({ fullName: '', phone: '', numberOfGuests: 1, side: 'חתן', status: 'ממתין', language: 'he' });
+  const emptyBulkRow = () => ({ fullName: '', phone: '', numberOfGuests: 1, side: 'חתן', status: 'ממתין', language: 'he', category: '', categoryDescription: '' });
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [bulkRows, setBulkRows] = useState([emptyBulkRow(), emptyBulkRow(), emptyBulkRow()]);
   const [bulkSaving, setBulkSaving] = useState(false);
   const [bulkResult, setBulkResult] = useState(null);
   const [bulkRowsToAdd, setBulkRowsToAdd] = useState(5);
+  const [bulkOtherDesc, setBulkOtherDesc] = useState('');
 
   useEffect(() => {
     fetchGuests();
@@ -52,6 +64,19 @@ function GuestList() {
     const interval = setInterval(checkWaStatus, 10000);
     return () => clearInterval(interval);
   }, []);
+
+  // Reset category filter if the selected option no longer exists
+  useEffect(() => {
+    if (activeCategoryFilter === 'הכל') return;
+    const validOptions = new Set(['ללא תיאור']);
+    guests.forEach(g => {
+      if (!g.category) return;
+      validOptions.add(g.category === 'אחר' && g.categoryDescription ? `אחר: ${g.categoryDescription}` : g.category);
+    });
+    if (!validOptions.has(activeCategoryFilter)) {
+      setActiveCategoryFilter('הכל');
+    }
+  }, [guests, activeCategoryFilter]);
 
   // Poll WhatsApp status every 5s when QR modal is open
   useEffect(() => {
@@ -117,11 +142,35 @@ function GuestList() {
     }
   };
 
+  // קבוצת התיאורים הייחודיים שקיימים בפועל (קטגוריה + תיאור חופשי לאחר)
+  const usedCategoryLabels = (() => {
+    const map = new Map(); // label -> count
+    guests.forEach(g => {
+      if (!g.category) return;
+      const label = g.category === 'אחר' && g.categoryDescription ? `אחר: ${g.categoryDescription}` : g.category;
+      map.set(label, (map.get(label) || 0) + 1);
+    });
+    return Array.from(map.keys()).sort((a, b) => a.localeCompare(b, 'he'));
+  })();
+
   const filteredGuests = guests.filter(g => {
     const s = search.toLowerCase();
     const matchSearch = g.fullName.toLowerCase().includes(s) || g.phone.toLowerCase().includes(s);
     const matchFilter = activeFilter === 'הכל' || g.status === activeFilter;
-    return matchSearch && matchFilter;
+    let matchCategory = true;
+    if (activeCategoryFilter !== 'הכל') {
+      if (activeCategoryFilter.startsWith('אחר: ')) {
+        const desc = activeCategoryFilter.slice(4);
+        matchCategory = g.category === 'אחר' && (g.categoryDescription || '') === desc;
+      } else if (activeCategoryFilter === 'אחר') {
+        matchCategory = g.category === 'אחר' && !g.categoryDescription;
+      } else if (activeCategoryFilter === 'ללא תיאור') {
+        matchCategory = !g.category;
+      } else {
+        matchCategory = g.category === activeCategoryFilter;
+      }
+    }
+    return matchSearch && matchFilter && matchCategory;
   });
 
   const totalGuests = guests.reduce((sum, g) => sum + g.numberOfGuests, 0);
@@ -129,13 +178,22 @@ function GuestList() {
 
   const openAddModal = () => {
     setEditingGuest(null);
-    setForm({ fullName: '', phone: '', numberOfGuests: 1, side: 'חתן', status: 'ממתין', language: 'he' });
+    setForm({ fullName: '', phone: '', numberOfGuests: 1, side: 'חתן', status: 'ממתין', language: 'he', category: '', categoryDescription: '' });
     setShowModal(true);
   };
 
   const openEditModal = (guest) => {
     setEditingGuest(guest);
-    setForm({ fullName: guest.fullName, phone: guest.phone, numberOfGuests: guest.numberOfGuests, side: guest.side, status: guest.status, language: guest.language || 'he' });
+    setForm({
+      fullName: guest.fullName,
+      phone: guest.phone,
+      numberOfGuests: guest.numberOfGuests,
+      side: guest.side,
+      status: guest.status,
+      language: guest.language || 'he',
+      category: guest.category || '',
+      categoryDescription: guest.categoryDescription || '',
+    });
     setShowModal(true);
   };
 
@@ -215,6 +273,8 @@ function GuestList() {
         const guestsCol = ['numberOfGuests', 'מספר אורחים', 'guests', 'אורחים', 'Guests', 'GUESTS'];
         const statusCol = ['status', 'סטטוס', 'Status', 'STATUS'];
         const langCol = ['language', 'שפה', 'Language', 'LANGUAGE', 'lang'];
+        const categoryCol = ['category', 'תיאור', 'Category', 'CATEGORY', 'שיוך'];
+        const categoryDescCol = ['categoryDescription', 'תיאור חופשי', 'description', 'תיאורDescription'];
 
         const findCol = (row, options) => {
           for (const key of options) {
@@ -234,6 +294,8 @@ function GuestList() {
         const gKey = findCol(rows[0], guestsCol);
         const stKey = findCol(rows[0], statusCol);
         const lKey = findCol(rows[0], langCol);
+        const cKey = findCol(rows[0], categoryCol);
+        const cdKey = findCol(rows[0], categoryDescCol);
 
         if (!nKey) {
           setUploadMsg({ type: 'error', text: 'לא נמצאה עמודת "name" או "שם" בקובץ' });
@@ -272,14 +334,25 @@ function GuestList() {
           return 'he';
         };
 
-        const payload = validRows.map(row => ({
-          fullName: String(row[nKey]).trim(),
-          phone: tKey && row[tKey] ? String(row[tKey]).trim() : '',
-          numberOfGuests: gKey ? parseGuests(row[gKey]) : 1,
-          side: sKey ? parseSide(row[sKey]) : 'חתן',
-          status: stKey ? parseStatus(row[stKey]) : 'ממתין',
-          language: lKey ? parseLang(row[lKey]) : 'he',
-        }));
+        const parseCategory = (val) => {
+          if (!val) return '';
+          const s = String(val).trim();
+          return CATEGORY_OPTIONS.includes(s) ? s : '';
+        };
+
+        const payload = validRows.map(row => {
+          const cat = cKey ? parseCategory(row[cKey]) : '';
+          return {
+            fullName: String(row[nKey]).trim(),
+            phone: tKey && row[tKey] ? String(row[tKey]).trim() : '',
+            numberOfGuests: gKey ? parseGuests(row[gKey]) : 1,
+            side: sKey ? parseSide(row[sKey]) : 'חתן',
+            status: stKey ? parseStatus(row[stKey]) : 'ממתין',
+            language: lKey ? parseLang(row[lKey]) : 'he',
+            category: cat,
+            categoryDescription: cat === 'אחר' && cdKey && row[cdKey] ? String(row[cdKey]).trim() : '',
+          };
+        });
 
         let addedCount = 0;
         try {
@@ -318,6 +391,8 @@ function GuestList() {
       'צד': g.side,
       'סטטוס': g.status,
       'שפה': g.language || 'he',
+      'תיאור': g.category || '',
+      'תיאור חופשי': g.category === 'אחר' ? (g.categoryDescription || '') : '',
       'הזמנות נשלחו': g.whatsappSentCount || 0,
     }));
     const ws = XLSX.utils.json_to_sheet(data);
@@ -351,6 +426,10 @@ function GuestList() {
     setBulkRows(prev => prev.map(r => ({ ...r, side })));
   };
 
+  const applyDefaultCategory = (category, description = '') => {
+    setBulkRows(prev => prev.map(r => ({ ...r, category, categoryDescription: category === 'אחר' ? (description || r.categoryDescription || '') : '' })));
+  };
+
   const removeBulkRow = (idx) => {
     setBulkRows(prev => prev.length === 1 ? [emptyBulkRow()] : prev.filter((_, i) => i !== idx));
   };
@@ -371,6 +450,8 @@ function GuestList() {
         side: r.side || 'חתן',
         status: r.status || 'ממתין',
         language: r.language || 'he',
+        category: r.category || '',
+        categoryDescription: r.category === 'אחר' ? (r.categoryDescription || '').trim() : '',
       }))
       .filter(r => r.fullName);
 
@@ -568,6 +649,38 @@ function GuestList() {
           )}
         </div>
 
+        {usedCategoryLabels.length > 0 && (
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12, alignItems: 'center' }}>
+            <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-secondary)' }}>סינון לפי תיאור:</span>
+            <button
+              className={`filter-btn ${activeCategoryFilter === 'הכל' ? 'active' : ''}`}
+              onClick={() => setActiveCategoryFilter('הכל')}
+            >
+              הכל
+            </button>
+            {usedCategoryLabels.map(label => {
+              const baseCat = label.startsWith('אחר: ') ? 'אחר' : label;
+              const colors = categoryColors[baseCat] || { bg: '#f3f4f6', color: '#374151', border: '#d1d5db' };
+              const active = activeCategoryFilter === label;
+              return (
+                <button
+                  key={label}
+                  className="filter-btn"
+                  onClick={() => setActiveCategoryFilter(label)}
+                  style={{
+                    background: active ? colors.color : colors.bg,
+                    color: active ? '#fff' : colors.color,
+                    borderColor: colors.border,
+                    fontWeight: active ? 600 : 500,
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {uploadMsg && (
           <div style={{
             padding: '12px 20px',
@@ -618,7 +731,27 @@ function GuestList() {
                   <td>
                     <div className="guest-name-cell">
                       <div className="guest-avatar">{getInitials(guest.fullName)}</div>
-                      {guest.fullName}
+                      <span>{guest.fullName}</span>
+                      {guest.category && (() => {
+                        const label = guest.category === 'אחר' && guest.categoryDescription ? guest.categoryDescription : guest.category;
+                        const c = categoryColors[guest.category] || { bg: '#f3f4f6', color: '#374151', border: '#d1d5db' };
+                        return (
+                          <span style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            padding: '2px 10px',
+                            borderRadius: 999,
+                            fontSize: 11,
+                            fontWeight: 600,
+                            background: c.bg,
+                            color: c.color,
+                            border: `1px solid ${c.border}`,
+                            marginInlineStart: 8,
+                          }}>
+                            ({label})
+                          </span>
+                        );
+                      })()}
                     </div>
                   </td>
                   <td>{guest.phone}</td>
@@ -733,6 +866,28 @@ function GuestList() {
                     <option value="en">🇬🇧 English</option>
                     <option value="it">🇮🇹 Italiano</option>
                   </select>
+                </div>
+                <div className="form-row">
+                  <div className="form-group">
+                    <label>תיאור / שיוך</label>
+                    <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value, categoryDescription: e.target.value === 'אחר' ? form.categoryDescription : '' })}>
+                      <option value="">ללא תיאור</option>
+                      {CATEGORY_OPTIONS.map(c => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                  </div>
+                  {form.category === 'אחר' && (
+                    <div className="form-group">
+                      <label>תיאור חופשי</label>
+                      <input
+                        type="text"
+                        value={form.categoryDescription}
+                        onChange={(e) => setForm({ ...form, categoryDescription: e.target.value })}
+                        placeholder="לדוגמה: שכנים, לימודים"
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
               <div className="modal-footer">
@@ -878,8 +1033,56 @@ function GuestList() {
                   הלחיצה תחיל את הצד על כל השורות במודל
                 </span>
               </div>
+
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '10px 14px',
+                background: 'var(--bg-secondary, #f9fafb)',
+                border: '1px solid var(--border-light, #e5e7eb)',
+                borderRadius: 8,
+                marginBottom: 12,
+                flexWrap: 'wrap',
+              }}>
+                <label style={{ fontSize: 13, fontWeight: 500 }}>תיאור ברירת מחדל לכולם:</label>
+                <button type="button" className="btn btn-outline" onClick={() => applyDefaultCategory('')}>ללא</button>
+                {CATEGORY_OPTIONS.filter(c => c !== 'אחר').map(c => {
+                  const col = categoryColors[c];
+                  return (
+                    <button
+                      key={c}
+                      type="button"
+                      className="btn btn-outline"
+                      style={{ borderColor: col?.border, color: col?.color }}
+                      onClick={() => applyDefaultCategory(c)}
+                    >
+                      {c}
+                    </button>
+                  );
+                })}
+                <input
+                  type="text"
+                  value={bulkOtherDesc}
+                  onChange={(e) => setBulkOtherDesc(e.target.value)}
+                  placeholder="תיאור חופשי (לאחר)"
+                  style={{ padding: '8px 10px', minWidth: 160 }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  style={{ borderColor: categoryColors['אחר'].border, color: categoryColors['אחר'].color }}
+                  onClick={() => applyDefaultCategory('אחר', bulkOtherDesc.trim())}
+                  disabled={!bulkOtherDesc.trim()}
+                >
+                  החל "אחר"
+                </button>
+                <span style={{ fontSize: 11, color: 'var(--text-secondary)', marginInlineStart: 4 }}>
+                  הלחיצה תחיל את התיאור על כל השורות
+                </span>
+              </div>
               <div style={{ overflowX: 'auto', maxHeight: '55vh' }}>
-                <table className="guest-table" style={{ minWidth: 800 }}>
+                <table className="guest-table" style={{ minWidth: 1100 }}>
                   <thead>
                     <tr>
                       <th style={{ width: 40 }}>#</th>
@@ -889,6 +1092,8 @@ function GuestList() {
                       <th style={{ width: 100 }}>צד</th>
                       <th style={{ width: 120 }}>סטטוס</th>
                       <th style={{ width: 110 }}>שפה</th>
+                      <th style={{ width: 130 }}>תיאור</th>
+                      <th style={{ width: 150 }}>תיאור חופשי</th>
                       <th style={{ width: 50 }}></th>
                     </tr>
                   </thead>
@@ -943,6 +1148,28 @@ function GuestList() {
                             <option value="en">🇬🇧 English</option>
                             <option value="it">🇮🇹 Italiano</option>
                           </select>
+                        </td>
+                        <td>
+                          <select
+                            value={row.category}
+                            onChange={(e) => updateBulkRow(idx, 'category', e.target.value)}
+                            style={{ width: '100%' }}
+                          >
+                            <option value="">ללא</option>
+                            {CATEGORY_OPTIONS.map(c => (
+                              <option key={c} value={c}>{c}</option>
+                            ))}
+                          </select>
+                        </td>
+                        <td>
+                          <input
+                            type="text"
+                            value={row.categoryDescription}
+                            onChange={(e) => updateBulkRow(idx, 'categoryDescription', e.target.value)}
+                            placeholder={row.category === 'אחר' ? 'תיאור' : '—'}
+                            disabled={row.category !== 'אחר'}
+                            style={{ width: '100%' }}
+                          />
                         </td>
                         <td>
                           <button
