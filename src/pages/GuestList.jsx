@@ -43,6 +43,7 @@ function GuestList() {
   const [bulkRows, setBulkRows] = useState([emptyBulkRow(), emptyBulkRow(), emptyBulkRow()]);
   const [bulkSaving, setBulkSaving] = useState(false);
   const [bulkResult, setBulkResult] = useState(null);
+  const [bulkRowsToAdd, setBulkRowsToAdd] = useState(5);
 
   useEffect(() => {
     fetchGuests();
@@ -305,6 +306,11 @@ function GuestList() {
 
   const addBulkRow = () => setBulkRows(prev => [...prev, emptyBulkRow()]);
 
+  const addBulkRows = (count) => {
+    const n = Math.max(1, Math.min(100, parseInt(count, 10) || 1));
+    setBulkRows(prev => [...prev, ...Array.from({ length: n }, emptyBulkRow)]);
+  };
+
   const removeBulkRow = (idx) => {
     setBulkRows(prev => prev.length === 1 ? [emptyBulkRow()] : prev.filter((_, i) => i !== idx));
   };
@@ -329,16 +335,32 @@ function GuestList() {
     setBulkSaving(true);
     setBulkResult(null);
     try {
-      const { data } = await axios.post(`${API}/bulk`, { guests: valid });
+      const { data, status } = await axios.post(`${API}/bulk`, { guests: valid }, {
+        validateStatus: (s) => s >= 200 && s < 300 || s === 207,
+      });
       if (data.inserted?.length) {
         setGuests(prev => [...prev, ...data.inserted]);
       } else {
         await fetchGuests();
       }
-      setBulkResult({ type: 'success', text: `נוספו ${data.insertedCount || data.inserted?.length || 0} מוזמנים בהצלחה` });
+      const added = data.insertedCount || data.inserted?.length || 0;
+      if (status === 207 || data.warning) {
+        setBulkResult({
+          type: 'error',
+          text: `נוספו ${added} מוזמנים, ${data.skippedCount || 0} נכשלו${data.warning ? ' — ' + data.warning : ''}`,
+        });
+      } else {
+        setBulkResult({ type: 'success', text: `נוספו ${added} מוזמנים בהצלחה` });
+      }
       setBulkRows([emptyBulkRow(), emptyBulkRow(), emptyBulkRow()]);
     } catch (err) {
-      setBulkResult({ type: 'error', text: err.response?.data?.error || 'שגיאה בהוספת המוזמנים' });
+      const d = err.response?.data;
+      setBulkResult({
+        type: 'error',
+        text: d?.error
+          ? `${d.error}${d.insertedCount ? ` (נוספו ${d.insertedCount})` : ''}`
+          : 'שגיאה בהוספת המוזמנים',
+      });
     }
     setBulkSaving(false);
   };
@@ -828,9 +850,27 @@ function GuestList() {
                 </table>
               </div>
 
-              <div style={{ display: 'flex', gap: 8, marginTop: 12, alignItems: 'center' }}>
+              <div style={{ display: 'flex', gap: 8, marginTop: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <input
+                    type="number"
+                    min="1"
+                    max="100"
+                    value={bulkRowsToAdd}
+                    onChange={(e) => setBulkRowsToAdd(e.target.value)}
+                    style={{ width: 70, padding: '8px 10px', textAlign: 'center' }}
+                    title="כמה שורות להוסיף"
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={() => addBulkRows(bulkRowsToAdd)}
+                  >
+                    <HiOutlinePlus /> הוסף {parseInt(bulkRowsToAdd, 10) || 1} שורות
+                  </button>
+                </div>
                 <button type="button" className="btn btn-outline" onClick={addBulkRow}>
-                  <HiOutlinePlus /> הוסף שורה
+                  <HiOutlinePlus /> שורה בודדת
                 </button>
                 <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                   סה"כ {bulkRows.filter(r => r.fullName.trim()).length} מוזמנים מלאים מתוך {bulkRows.length} שורות
