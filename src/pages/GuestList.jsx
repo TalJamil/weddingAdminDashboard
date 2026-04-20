@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import * as XLSX from 'xlsx';
-import { HiOutlineMagnifyingGlass, HiOutlinePencilSquare, HiOutlineTrash, HiOutlinePlus, HiOutlineXMark, HiOutlineArrowUpTray, HiOutlineArrowDownTray, HiOutlineChatBubbleLeftRight, HiOutlinePaperAirplane, HiOutlineSignal, HiOutlineQrCode } from 'react-icons/hi2';
+import { HiOutlineMagnifyingGlass, HiOutlinePencilSquare, HiOutlineTrash, HiOutlinePlus, HiOutlineXMark, HiOutlineArrowUpTray, HiOutlineArrowDownTray, HiOutlineChatBubbleLeftRight, HiOutlinePaperAirplane, HiOutlineSignal, HiOutlineQrCode, HiOutlineUserGroup } from 'react-icons/hi2';
 import '../style/guestlist.css';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
@@ -36,6 +36,13 @@ function GuestList() {
   const [qrCode, setQrCode] = useState(null);
   const [qrLoading, setQrLoading] = useState(false);
   const [selectedIds, setSelectedIds] = useState(new Set());
+
+  // Bulk add state
+  const emptyBulkRow = () => ({ fullName: '', phone: '', numberOfGuests: 1, side: 'חתן', status: 'ממתין', language: 'he' });
+  const [showBulkModal, setShowBulkModal] = useState(false);
+  const [bulkRows, setBulkRows] = useState([emptyBulkRow(), emptyBulkRow(), emptyBulkRow()]);
+  const [bulkSaving, setBulkSaving] = useState(false);
+  const [bulkResult, setBulkResult] = useState(null);
 
   useEffect(() => {
     fetchGuests();
@@ -201,7 +208,6 @@ function GuestList() {
         }
 
         const validRows = rows.filter(row => row[nKey] && String(row[nKey]).trim());
-        let addedCount = 0;
 
         const parseSide = (val) => {
           if (!val) return 'חתן';
@@ -233,22 +239,27 @@ function GuestList() {
           return 'he';
         };
 
-        for (const row of validRows) {
-          const guestData = {
-            fullName: String(row[nKey]).trim(),
-            phone: tKey && row[tKey] ? String(row[tKey]).trim() : '',
-            numberOfGuests: gKey ? parseGuests(row[gKey]) : 1,
-            side: sKey ? parseSide(row[sKey]) : 'חתן',
-            status: stKey ? parseStatus(row[stKey]) : 'ממתין',
-            language: lKey ? parseLang(row[lKey]) : 'he',
-          };
-          try {
-            const { data } = await axios.post(API, guestData);
-            setGuests(prev => [...prev, data]);
-            addedCount++;
-          } catch {
-            // skip failed rows
+        const payload = validRows.map(row => ({
+          fullName: String(row[nKey]).trim(),
+          phone: tKey && row[tKey] ? String(row[tKey]).trim() : '',
+          numberOfGuests: gKey ? parseGuests(row[gKey]) : 1,
+          side: sKey ? parseSide(row[sKey]) : 'חתן',
+          status: stKey ? parseStatus(row[stKey]) : 'ממתין',
+          language: lKey ? parseLang(row[lKey]) : 'he',
+        }));
+
+        let addedCount = 0;
+        try {
+          const { data } = await axios.post(`${API}/bulk`, { guests: payload });
+          addedCount = data.insertedCount || (data.inserted?.length ?? 0);
+          if (data.inserted?.length) {
+            setGuests(prev => [...prev, ...data.inserted]);
+          } else {
+            await fetchGuests();
           }
+        } catch (err) {
+          setUploadMsg({ type: 'error', text: err.response?.data?.error || 'שגיאה בהוספת מוזמנים מהקובץ' });
+          return;
         }
 
         setUploadMsg({ type: 'success', text: `נוספו ${addedCount} מוזמנים מהקובץ` });
@@ -280,6 +291,56 @@ function GuestList() {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'מוזמנים');
     XLSX.writeFile(wb, 'רשימת_מוזמנים.xlsx');
+  };
+
+  const openBulkModal = () => {
+    setBulkRows([emptyBulkRow(), emptyBulkRow(), emptyBulkRow()]);
+    setBulkResult(null);
+    setShowBulkModal(true);
+  };
+
+  const updateBulkRow = (idx, field, value) => {
+    setBulkRows(prev => prev.map((r, i) => i === idx ? { ...r, [field]: value } : r));
+  };
+
+  const addBulkRow = () => setBulkRows(prev => [...prev, emptyBulkRow()]);
+
+  const removeBulkRow = (idx) => {
+    setBulkRows(prev => prev.length === 1 ? [emptyBulkRow()] : prev.filter((_, i) => i !== idx));
+  };
+
+  const handleBulkSubmit = async () => {
+    const valid = bulkRows
+      .map(r => ({
+        fullName: (r.fullName || '').trim(),
+        phone: (r.phone || '').trim(),
+        numberOfGuests: parseInt(r.numberOfGuests, 10) >= 1 ? parseInt(r.numberOfGuests, 10) : 1,
+        side: r.side || 'חתן',
+        status: r.status || 'ממתין',
+        language: r.language || 'he',
+      }))
+      .filter(r => r.fullName);
+
+    if (valid.length === 0) {
+      setBulkResult({ type: 'error', text: 'יש למלא לפחות שם אחד' });
+      return;
+    }
+
+    setBulkSaving(true);
+    setBulkResult(null);
+    try {
+      const { data } = await axios.post(`${API}/bulk`, { guests: valid });
+      if (data.inserted?.length) {
+        setGuests(prev => [...prev, ...data.inserted]);
+      } else {
+        await fetchGuests();
+      }
+      setBulkResult({ type: 'success', text: `נוספו ${data.insertedCount || data.inserted?.length || 0} מוזמנים בהצלחה` });
+      setBulkRows([emptyBulkRow(), emptyBulkRow(), emptyBulkRow()]);
+    } catch (err) {
+      setBulkResult({ type: 'error', text: err.response?.data?.error || 'שגיאה בהוספת המוזמנים' });
+    }
+    setBulkSaving(false);
   };
 
   const toggleSelect = (id) => {
@@ -382,6 +443,10 @@ function GuestList() {
 
           <button className="btn btn-primary" onClick={openAddModal}>
             <HiOutlinePlus /> הוספת מוזמן
+          </button>
+
+          <button className="btn btn-outline" style={{ display: 'flex', alignItems: 'center', gap: 6 }} onClick={openBulkModal}>
+            <HiOutlineUserGroup /> הוספה מרובה
           </button>
 
           <input
@@ -662,6 +727,141 @@ function GuestList() {
               </button>
               <button type="button" className="btn btn-outline" onClick={() => setShowWaModal(false)}>
                 ביטול
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showBulkModal && (
+        <div className="modal-overlay" onClick={() => setShowBulkModal(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 900, width: '95%' }}>
+            <div className="modal-header">
+              <h3><HiOutlineUserGroup style={{ verticalAlign: 'middle', marginLeft: 6 }} /> הוספת מוזמנים מרובים</h3>
+              <button className="modal-close" onClick={() => setShowBulkModal(false)}>
+                <HiOutlineXMark />
+              </button>
+            </div>
+            <div className="modal-body">
+              <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 12 }}>
+                ניתן להוסיף כמה מוזמנים שרוצים בבת אחת. שורות ריקות (ללא שם) יתעלמו אוטומטית.
+              </p>
+              <div style={{ overflowX: 'auto', maxHeight: '55vh' }}>
+                <table className="guest-table" style={{ minWidth: 800 }}>
+                  <thead>
+                    <tr>
+                      <th style={{ width: 40 }}>#</th>
+                      <th>שם מלא *</th>
+                      <th>טלפון</th>
+                      <th style={{ width: 90 }}>אורחים</th>
+                      <th style={{ width: 100 }}>צד</th>
+                      <th style={{ width: 120 }}>סטטוס</th>
+                      <th style={{ width: 110 }}>שפה</th>
+                      <th style={{ width: 50 }}></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {bulkRows.map((row, idx) => (
+                      <tr key={idx}>
+                        <td style={{ color: 'var(--text-secondary)' }}>{idx + 1}</td>
+                        <td>
+                          <input
+                            type="text"
+                            value={row.fullName}
+                            onChange={(e) => updateBulkRow(idx, 'fullName', e.target.value)}
+                            placeholder="שם מלא"
+                            style={{ width: '100%' }}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            type="tel"
+                            value={row.phone}
+                            onChange={(e) => updateBulkRow(idx, 'phone', e.target.value)}
+                            placeholder="050-0000000"
+                            style={{ width: '100%' }}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            type="number"
+                            min="1"
+                            max="20"
+                            value={row.numberOfGuests}
+                            onChange={(e) => updateBulkRow(idx, 'numberOfGuests', parseInt(e.target.value) || 1)}
+                            style={{ width: '100%' }}
+                          />
+                        </td>
+                        <td>
+                          <select value={row.side} onChange={(e) => updateBulkRow(idx, 'side', e.target.value)} style={{ width: '100%' }}>
+                            <option value="חתן">חתן</option>
+                            <option value="כלה">כלה</option>
+                          </select>
+                        </td>
+                        <td>
+                          <select value={row.status} onChange={(e) => updateBulkRow(idx, 'status', e.target.value)} style={{ width: '100%' }}>
+                            <option value="ממתין">ממתין</option>
+                            <option value="מאושר">מאושר</option>
+                            <option value="לא מגיע">לא מגיע</option>
+                          </select>
+                        </td>
+                        <td>
+                          <select value={row.language} onChange={(e) => updateBulkRow(idx, 'language', e.target.value)} style={{ width: '100%' }}>
+                            <option value="he">🇮🇱 עברית</option>
+                            <option value="en">🇬🇧 English</option>
+                            <option value="it">🇮🇹 Italiano</option>
+                          </select>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="guest-action-btn delete"
+                            onClick={() => removeBulkRow(idx)}
+                            title="הסר שורה"
+                          >
+                            <HiOutlineTrash />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div style={{ display: 'flex', gap: 8, marginTop: 12, alignItems: 'center' }}>
+                <button type="button" className="btn btn-outline" onClick={addBulkRow}>
+                  <HiOutlinePlus /> הוסף שורה
+                </button>
+                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                  סה"כ {bulkRows.filter(r => r.fullName.trim()).length} מוזמנים מלאים מתוך {bulkRows.length} שורות
+                </span>
+              </div>
+
+              {bulkResult && (
+                <div style={{
+                  padding: '10px 16px',
+                  borderRadius: 8,
+                  fontSize: 13,
+                  fontWeight: 500,
+                  marginTop: 12,
+                  background: bulkResult.type === 'success' ? '#f0fdf4' : '#fef2f2',
+                  color: bulkResult.type === 'success' ? '#16a34a' : '#dc2626',
+                  border: `1px solid ${bulkResult.type === 'success' ? '#16a34a' : '#dc2626'}`,
+                }}>
+                  {bulkResult.text}
+                </div>
+              )}
+            </div>
+            <div className="modal-footer">
+              <button
+                className="btn btn-primary"
+                onClick={handleBulkSubmit}
+                disabled={bulkSaving || bulkRows.every(r => !r.fullName.trim())}
+              >
+                {bulkSaving ? 'שומר...' : <><HiOutlinePlus /> הוסף את כולם</>}
+              </button>
+              <button type="button" className="btn btn-outline" onClick={() => setShowBulkModal(false)}>
+                סגור
               </button>
             </div>
           </div>
