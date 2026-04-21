@@ -58,6 +58,16 @@ function GuestList() {
   const [bulkRowsToAdd, setBulkRowsToAdd] = useState(5);
   const [bulkOtherDesc, setBulkOtherDesc] = useState('');
 
+  // Bulk edit state
+  const [showBulkEditModal, setShowBulkEditModal] = useState(false);
+  const [bulkEditFields, setBulkEditFields] = useState({
+    side: { enabled: false, value: 'חתן' },
+    status: { enabled: false, value: 'ממתין' },
+    language: { enabled: false, value: 'he' },
+    category: { enabled: false, value: '', description: '' },
+  });
+  const [bulkEditSaving, setBulkEditSaving] = useState(false);
+
   // Delete confirmation modal
   const [deleteModal, setDeleteModal] = useState(null); // { mode: 'selected' | 'all', typed: '' }
 
@@ -286,6 +296,46 @@ function GuestList() {
     setTimeout(() => setUploadMsg(null), 4000);
   };
 
+  const executeBulkEdit = async () => {
+    if (selectedIds.size === 0) return;
+    const updates = {};
+    if (bulkEditFields.side.enabled) updates.side = bulkEditFields.side.value;
+    if (bulkEditFields.status.enabled) updates.status = bulkEditFields.status.value;
+    if (bulkEditFields.language.enabled) updates.language = bulkEditFields.language.value;
+    if (bulkEditFields.category.enabled) {
+      updates.category = bulkEditFields.category.value;
+      if (bulkEditFields.category.value === 'אחר') {
+        updates.categoryDescription = (bulkEditFields.category.description || '').trim();
+      } else {
+        updates.categoryDescription = '';
+      }
+    }
+    if (Object.keys(updates).length === 0) {
+      setUploadMsg({ type: 'error', text: 'לא נבחרו שדות לעדכון' });
+      setTimeout(() => setUploadMsg(null), 3000);
+      return;
+    }
+    setBulkEditSaving(true);
+    try {
+      const { data } = await axios.post(`${API}/bulk-update`, { ids: [...selectedIds], updates });
+      const updatedMap = new Map((data.updated || []).map(g => [g._id, g]));
+      setGuests(prev => prev.map(g => updatedMap.get(g._id) || g));
+      setUploadMsg({ type: 'success', text: `עודכנו ${data.modifiedCount} מוזמנים` });
+      setShowBulkEditModal(false);
+      setSelectedIds(new Set());
+      setBulkEditFields({
+        side: { enabled: false, value: 'חתן' },
+        status: { enabled: false, value: 'ממתין' },
+        language: { enabled: false, value: 'he' },
+        category: { enabled: false, value: '', description: '' },
+      });
+    } catch (err) {
+      setUploadMsg({ type: 'error', text: err.response?.data?.error || 'שגיאה בעדכון המוזמנים' });
+    }
+    setBulkEditSaving(false);
+    setTimeout(() => setUploadMsg(null), 4000);
+  };
+
   const handleExcelUpload = (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -413,8 +463,11 @@ function GuestList() {
     return parts.length > 1 ? parts[0][0] + parts[1][0] : parts[0][0];
   };
 
-  const exportToExcel = () => {
-    const data = guests.map(g => ({
+  const exportToExcel = (onlySelected = false) => {
+    const rows = onlySelected
+      ? guests.filter(g => selectedIds.has(g._id))
+      : guests;
+    const data = rows.map(g => ({
       'שם מלא': g.fullName,
       'טלפון': g.phone,
       'מספר אורחים': g.numberOfGuests,
@@ -428,7 +481,7 @@ function GuestList() {
     const ws = XLSX.utils.json_to_sheet(data);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'מוזמנים');
-    XLSX.writeFile(wb, 'רשימת_מוזמנים.xlsx');
+    XLSX.writeFile(wb, onlySelected ? 'מוזמנים_נבחרים.xlsx' : 'רשימת_מוזמנים.xlsx');
   };
 
   const openBulkModal = () => {
@@ -643,7 +696,7 @@ function GuestList() {
             <HiOutlineArrowUpTray /> העלאת Excel
           </button>
 
-          <button className="btn btn-outline" style={{ display: 'flex', alignItems: 'center', gap: 6 }} onClick={exportToExcel}>
+          <button className="btn btn-outline" style={{ display: 'flex', alignItems: 'center', gap: 6 }} onClick={() => exportToExcel(false)}>
             <HiOutlineArrowDownTray /> ייצוא ל-Excel
           </button>
 
@@ -654,6 +707,28 @@ function GuestList() {
           {selectedIds.size > 0 && (
             <button className="btn btn-whatsapp" onClick={openWaModalForSelected}>
               <HiOutlinePaperAirplane /> שלח ל-{selectedIds.size} נבחרים
+            </button>
+          )}
+
+          {selectedIds.size > 0 && (
+            <button
+              className="btn btn-outline"
+              style={{ color: '#2563eb', borderColor: '#2563eb' }}
+              onClick={() => setShowBulkEditModal(true)}
+              title="עריכה מרובה"
+            >
+              <HiOutlinePencilSquare /> ערוך {selectedIds.size} נבחרים
+            </button>
+          )}
+
+          {selectedIds.size > 0 && (
+            <button
+              className="btn btn-outline"
+              style={{ color: '#16a34a', borderColor: '#16a34a' }}
+              onClick={() => exportToExcel(true)}
+              title="ייצוא נבחרים לאקסל"
+            >
+              <HiOutlineArrowDownTray /> ייצא {selectedIds.size} ל-Excel
             </button>
           )}
 
@@ -1353,6 +1428,170 @@ function GuestList() {
                   <p style={{ fontSize: 12, color: 'var(--text-secondary)' }}>וודא שהשרת רץ ונסה שוב</p>
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showBulkEditModal && (
+        <div className="modal-overlay" onClick={() => !bulkEditSaving && setShowBulkEditModal(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 540 }}>
+            <div className="modal-header">
+              <h3 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <HiOutlinePencilSquare /> עריכה מרובה ({selectedIds.size} מוזמנים)
+              </h3>
+              <button className="modal-close" onClick={() => !bulkEditSaving && setShowBulkEditModal(false)}>
+                <HiOutlineXMark />
+              </button>
+            </div>
+            <div className="modal-body">
+              <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 14, padding: '10px 12px', background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: 8 }}>
+                סמן רק את השדות שברצונך לעדכן. שדות לא מסומנים יישארו ללא שינוי.
+              </div>
+
+              {/* Side */}
+              <div style={{ marginBottom: 12, padding: 12, border: `1px solid ${bulkEditFields.side.enabled ? 'var(--primary, #c9a27a)' : 'var(--border-light, #e5e7eb)'}`, borderRadius: 10, background: bulkEditFields.side.enabled ? '#fef7ef' : 'transparent' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontWeight: 600 }}>
+                  <input
+                    type="checkbox"
+                    checked={bulkEditFields.side.enabled}
+                    onChange={(e) => setBulkEditFields(prev => ({ ...prev, side: { ...prev.side, enabled: e.target.checked } }))}
+                  />
+                  צד
+                </label>
+                {bulkEditFields.side.enabled && (
+                  <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                    {['חתן', 'כלה'].map(s => (
+                      <button
+                        key={s}
+                        type="button"
+                        className={`filter-btn ${bulkEditFields.side.value === s ? 'active' : ''}`}
+                        onClick={() => setBulkEditFields(prev => ({ ...prev, side: { ...prev.side, value: s } }))}
+                      >
+                        {s}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Status */}
+              <div style={{ marginBottom: 12, padding: 12, border: `1px solid ${bulkEditFields.status.enabled ? 'var(--primary, #c9a27a)' : 'var(--border-light, #e5e7eb)'}`, borderRadius: 10, background: bulkEditFields.status.enabled ? '#fef7ef' : 'transparent' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontWeight: 600 }}>
+                  <input
+                    type="checkbox"
+                    checked={bulkEditFields.status.enabled}
+                    onChange={(e) => setBulkEditFields(prev => ({ ...prev, status: { ...prev.status, enabled: e.target.checked } }))}
+                  />
+                  סטטוס
+                </label>
+                {bulkEditFields.status.enabled && (
+                  <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                    {['ממתין', 'מאושר', 'לא מגיע'].map(s => (
+                      <button
+                        key={s}
+                        type="button"
+                        className={`filter-btn ${bulkEditFields.status.value === s ? 'active' : ''}`}
+                        onClick={() => setBulkEditFields(prev => ({ ...prev, status: { ...prev.status, value: s } }))}
+                      >
+                        {s}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Language */}
+              <div style={{ marginBottom: 12, padding: 12, border: `1px solid ${bulkEditFields.language.enabled ? 'var(--primary, #c9a27a)' : 'var(--border-light, #e5e7eb)'}`, borderRadius: 10, background: bulkEditFields.language.enabled ? '#fef7ef' : 'transparent' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontWeight: 600 }}>
+                  <input
+                    type="checkbox"
+                    checked={bulkEditFields.language.enabled}
+                    onChange={(e) => setBulkEditFields(prev => ({ ...prev, language: { ...prev.language, enabled: e.target.checked } }))}
+                  />
+                  שפה
+                </label>
+                {bulkEditFields.language.enabled && (
+                  <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                    {[{ v: 'he', l: '🇮🇱 עברית' }, { v: 'en', l: '🇬🇧 English' }, { v: 'it', l: '🇮🇹 Italiano' }].map(o => (
+                      <button
+                        key={o.v}
+                        type="button"
+                        className={`filter-btn ${bulkEditFields.language.value === o.v ? 'active' : ''}`}
+                        onClick={() => setBulkEditFields(prev => ({ ...prev, language: { ...prev.language, value: o.v } }))}
+                      >
+                        {o.l}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Category */}
+              <div style={{ marginBottom: 12, padding: 12, border: `1px solid ${bulkEditFields.category.enabled ? 'var(--primary, #c9a27a)' : 'var(--border-light, #e5e7eb)'}`, borderRadius: 10, background: bulkEditFields.category.enabled ? '#fef7ef' : 'transparent' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontWeight: 600 }}>
+                  <input
+                    type="checkbox"
+                    checked={bulkEditFields.category.enabled}
+                    onChange={(e) => setBulkEditFields(prev => ({ ...prev, category: { ...prev.category, enabled: e.target.checked } }))}
+                  />
+                  תיאור / שיוך
+                </label>
+                {bulkEditFields.category.enabled && (
+                  <>
+                    <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className={`filter-btn ${bulkEditFields.category.value === '' ? 'active' : ''}`}
+                        onClick={() => setBulkEditFields(prev => ({ ...prev, category: { ...prev.category, value: '', description: '' } }))}
+                      >
+                        ללא
+                      </button>
+                      {CATEGORY_OPTIONS.map(c => {
+                        const col = categoryColors[c];
+                        const active = bulkEditFields.category.value === c;
+                        return (
+                          <button
+                            key={c}
+                            type="button"
+                            className="filter-btn"
+                            style={{
+                              background: active ? col.color : col.bg,
+                              color: active ? '#fff' : col.color,
+                              borderColor: col.border,
+                              fontWeight: active ? 600 : 500,
+                            }}
+                            onClick={() => setBulkEditFields(prev => ({ ...prev, category: { ...prev.category, value: c } }))}
+                          >
+                            {c}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {bulkEditFields.category.value === 'אחר' && (
+                      <input
+                        type="text"
+                        value={bulkEditFields.category.description}
+                        onChange={(e) => setBulkEditFields(prev => ({ ...prev, category: { ...prev.category, description: e.target.value } }))}
+                        placeholder="תיאור חופשי (למשל: שכנים)"
+                        style={{ width: '100%', marginTop: 10, padding: '8px 12px', border: '1px solid var(--border-light, #e5e7eb)', borderRadius: 8 }}
+                      />
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+            <div className="modal-footer">
+              <button
+                className="btn btn-primary"
+                onClick={executeBulkEdit}
+                disabled={bulkEditSaving}
+              >
+                <HiOutlinePencilSquare /> {bulkEditSaving ? 'שומר...' : `עדכן ${selectedIds.size} מוזמנים`}
+              </button>
+              <button type="button" className="btn btn-outline" onClick={() => setShowBulkEditModal(false)} disabled={bulkEditSaving}>
+                ביטול
+              </button>
             </div>
           </div>
         </div>
