@@ -612,6 +612,19 @@ function GuestList() {
 
   const handleSendWhatsApp = async () => {
     if (!waMessage.trim()) return;
+
+    // אישור לפני שליחה מרובה כדי למנוע שליחה בטעות לרשימה גדולה
+    if (waTarget === 'selected') {
+      const count = selectedIds.size;
+      if (count === 0) {
+        setWaResult({ type: 'error', text: 'לא נבחרו מוזמנים' });
+        return;
+      }
+      if (!window.confirm(`ההודעה תישלח ל-${count} מוזמנים נבחרים. להמשיך?`)) return;
+    } else if (!waTarget) {
+      if (!window.confirm(`ההודעה תישלח לכל ${guests.length} המוזמנים ברשימה. להמשיך?`)) return;
+    }
+
     setWaSending(true);
     setWaResult(null);
     const invUrl = waInvitationUrl.trim() || undefined;
