@@ -14,6 +14,31 @@ import './style/global.css';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
+// Interceptor גלובלי שמצרף את הטוקן לכל בקשה
+axios.interceptors.request.use((config) => {
+  const token = localStorage.getItem('token');
+  if (token) {
+    config.headers = config.headers || {};
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+// אם השרת מחזיר 401 — מנתקים את המשתמש אוטומטית
+axios.interceptors.response.use(
+  (res) => res,
+  (err) => {
+    if (err?.response?.status === 401) {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      if (window.location.pathname !== '/') {
+        window.location.href = '/';
+      }
+    }
+    return Promise.reject(err);
+  }
+);
+
 function App() {
   const [user, setUser] = useState(null);
   const [checking, setChecking] = useState(true);
