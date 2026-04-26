@@ -10,6 +10,9 @@ function Blessings() {
   const [blessings, setBlessings] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  const [deleting, setDeleting] = useState(null);
+  const [msg, setMsg] = useState(null);
+
   useEffect(() => {
     fetchBlessings();
   }, []);
@@ -25,18 +28,25 @@ function Blessings() {
     }
   };
 
-  const deleteBlessing = async (id) => {
+  const deleteBlessing = async (id, fullName) => {
+    if (deleting) return;
+    if (!window.confirm(`האם למחוק את הברכה מ-${fullName || 'מוזמן'}?`)) return;
+    setDeleting(id);
     try {
       await axios.delete(`${API}/${id}`);
       setBlessings(prev => prev.filter(b => b._id !== id));
+      setMsg({ type: 'success', text: 'הברכה נמחקה' });
     } catch (err) {
-      console.error('שגיאה במחיקת ברכה', err);
+      setMsg({ type: 'error', text: err.response?.data?.error || 'שגיאה במחיקת הברכה' });
     }
+    setDeleting(null);
+    setTimeout(() => setMsg(null), 3000);
   };
 
   const getInitials = (name) => {
-    const parts = name.split(' ');
-    return parts.length > 1 ? parts[0][0] + parts[1][0] : parts[0][0];
+    if (!name || !name.trim()) return '??';
+    const parts = name.trim().split(/\s+/);
+    return parts.length > 1 ? (parts[0][0] || '') + (parts[1][0] || '') : (parts[0][0] || '?');
   };
 
   const formatDate = (dateStr) => {
@@ -56,6 +66,12 @@ function Blessings() {
         <h1>ברכות 💐</h1>
         <p>{blessings.length} ברכות התקבלו מהמוזמנים</p>
       </div>
+
+      {msg && (
+        <div style={{ margin: '12px 0', padding: '10px 14px', borderRadius: 8, background: msg.type === 'success' ? '#d1fae5' : '#fee2e2', color: msg.type === 'success' ? '#065f46' : '#991b1b' }}>
+          {msg.text}
+        </div>
+      )}
 
       {loading ? (
         <div style={{ textAlign: 'center', padding: '48px 0', color: '#6b7280' }}>טוען...</div>
@@ -80,7 +96,7 @@ function Blessings() {
                     </div>
                   </div>
                 </div>
-                <button className="blessing-delete-btn" onClick={() => deleteBlessing(b._id)} title="מחיקת ברכה">
+                <button className="blessing-delete-btn" onClick={() => deleteBlessing(b._id, b.fullName)} title="מחיקת ברכה" disabled={deleting === b._id}>
                   <HiOutlineTrash />
                 </button>
               </div>

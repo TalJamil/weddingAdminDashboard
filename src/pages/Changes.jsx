@@ -40,12 +40,12 @@ function Changes() {
   const [filter, setFilter] = useState('all');
   const [changes, setChanges] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [msg, setMsg] = useState(null);
 
   const fetchChanges = async () => {
     try {
-      const { data } = await axios.get(`${API_URL}/activity-log`, {
-        params: { type: filter }
-      });
+      const params = filter === 'all' ? {} : { type: filter };
+      const { data } = await axios.get(`${API_URL}/activity-log`, { params });
       setChanges(data);
     } catch (err) {
       console.error('שגיאה בטעינת שינויים', err);
@@ -60,12 +60,15 @@ function Changes() {
   }, [filter]);
 
   const handleDelete = async (id) => {
+    if (!window.confirm('האם למחוק את רשומת השינוי? פעולה זו מוחקת היסטוריה ואי אפשר לשחזר.')) return;
     try {
       await axios.delete(`${API_URL}/activity-log/${id}`);
       setChanges(prev => prev.filter(c => c._id !== id));
+      setMsg({ type: 'success', text: 'הרשומה נמחקה' });
     } catch (err) {
-      console.error('שגיאה במחיקה', err);
+      setMsg({ type: 'error', text: err.response?.data?.error || 'שגיאה במחיקה' });
     }
+    setTimeout(() => setMsg(null), 3000);
   };
 
   return (
@@ -74,6 +77,12 @@ function Changes() {
         <h1>שינויים</h1>
         <p>היסטוריית כל השינויים שבוצעו באתר ובניהול</p>
       </div>
+
+      {msg && (
+        <div style={{ margin: '12px 0', padding: '10px 14px', borderRadius: 8, background: msg.type === 'success' ? '#d1fae5' : '#fee2e2', color: msg.type === 'success' ? '#065f46' : '#991b1b' }}>
+          {msg.text}
+        </div>
+      )}
 
       <div className="changes-filters">
         {filterOptions.map(f => (

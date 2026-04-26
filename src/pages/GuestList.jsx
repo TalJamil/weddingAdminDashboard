@@ -231,12 +231,17 @@ function GuestList() {
   };
 
   const deleteGuest = async (id) => {
+    const guest = guests.find(g => g._id === id);
+    const name = guest?.fullName || "מוזמן";
+    if (!window.confirm(`האם למחוק את ${name}? פעולה זו בלתי הפיכה.`)) return;
     try {
       await axios.delete(`${API}/${id}`);
       setGuests(prev => prev.filter(g => g._id !== id));
+      setUploadMsg({ type: 'success', text: `${name} נמחק בהצלחה` });
     } catch (err) {
-      console.error('שגיאה במחיקה', err);
+      setUploadMsg({ type: 'error', text: err.response?.data?.error || 'שגיאה במחיקת המוזמן' });
     }
+    setTimeout(() => setUploadMsg(null), 4000);
   };
 
   const deleteSelectedGuests = async () => {
@@ -278,8 +283,9 @@ function GuestList() {
     if (!deleteModal) return;
     try {
       if (deleteModal.mode === 'selected') {
-        const { data } = await axios.post(`${API}/bulk-delete`, { ids: [...selectedIds] });
-        const deleted = new Set([...selectedIds]);
+        const idsToDelete = [...selectedIds];
+        const { data } = await axios.post(`${API}/bulk-delete`, { ids: idsToDelete });
+        const deleted = new Set([...idsToDelete]);
         setGuests(prev => prev.filter(g => !deleted.has(g._id)));
         setSelectedIds(new Set());
         setUploadMsg({ type: 'success', text: `נמחקו ${data.deletedCount} מוזמנים` });
@@ -289,10 +295,11 @@ function GuestList() {
         setSelectedIds(new Set());
         setUploadMsg({ type: 'success', text: `נמחקו ${data.deletedCount} מוזמנים` });
       }
+      setDeleteModal(null);
     } catch (err) {
-      setUploadMsg({ type: 'error', text: err.response?.data?.error || 'שגיאה במחיקה' });
+      setUploadMsg({ type: 'error', text: err.response?.data?.error || 'שגיאה במחיקה — הבחירה נשמרה' });
+      // משאירים את ה-modal פתוח כדי שהמשתמש יוכל לנסות שוב, ולא מנקים selectedIds
     }
-    setDeleteModal(null);
     setTimeout(() => setUploadMsg(null), 4000);
   };
 
@@ -330,7 +337,8 @@ function GuestList() {
         category: { enabled: false, value: '', description: '' },
       });
     } catch (err) {
-      setUploadMsg({ type: 'error', text: err.response?.data?.error || 'שגיאה בעדכון המוזמנים' });
+      setUploadMsg({ type: 'error', text: err.response?.data?.error || 'שגיאה בעדכון המוזמנים — הבחירה נשמרה' });
+      // לא סוגרים modal, לא מנקים selectedIds — מאפשר לנסות שוב
     }
     setBulkEditSaving(false);
     setTimeout(() => setUploadMsg(null), 4000);
@@ -630,11 +638,19 @@ function GuestList() {
     const invUrl = waInvitationUrl.trim() || undefined;
     try {
       if (waTarget === 'selected') {
+        const expectedCount = selectedIds.size;
         const { data } = await axios.post(`${WA_API}/send-all`, { message: waMessage, invitationUrl: invUrl, guestIds: [...selectedIds] });
         const sent = data.results.filter(r => r.status === 'sent').length;
         const failed = data.results.filter(r => r.status === 'failed').length;
-        setWaResult({ type: 'success', text: `נשלחו: ${sent} | נכשלו: ${failed}` });
-        setSelectedIds(new Set());
+        const total = sent + failed;
+        const mismatch = total !== expectedCount;
+        setWaResult({
+          type: mismatch ? 'warning' : 'success',
+          text: mismatch
+            ? `אזהרה: בחרת ${expectedCount} אך נשלחו רק ל-${total} (נשלחו: ${sent} | נכשלו: ${failed}). ייתכן שחלק מהמוזמנים נמחקו.`
+            : `נשלחו: ${sent} | נכשלו: ${failed}`,
+        });
+        if (!mismatch) setSelectedIds(new Set());
       } else if (waTarget) {
         await axios.post(`${WA_API}/send`, { phone: waTarget.phone, message: waMessage, invitationUrl: invUrl });
         setWaResult({ type: 'success', text: `ההודעה נשלחה ל-${waTarget.fullName}` });

@@ -93,6 +93,12 @@ function SeatingArrangement() {
   };
 
   const removeTable = async (tableNumber) => {
+    const table = tables.find(t => t.number === tableNumber);
+    const occupied = table?.guestIds?.length || 0;
+    const msg = occupied > 0
+      ? `האם למחוק את שולחן ${tableNumber}? ${occupied} מוזמנים יוסרו מהשיבוץ.`
+      : `למחוק את שולחן ${tableNumber}?`;
+    if (!window.confirm(msg)) return;
     try {
       await axios.delete(`${TABLES_API}/${tableNumber}`);
       setGuests(prev => prev.map(g =>
@@ -100,7 +106,7 @@ function SeatingArrangement() {
       ));
       setTables(prev => prev.filter(t => t.number !== tableNumber));
     } catch (err) {
-      console.error('שגיאה במחיקת שולחן', err);
+      alert(err.response?.data?.error || 'שגיאה במחיקת שולחן');
     }
   };
 
