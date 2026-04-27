@@ -3,6 +3,9 @@ import { HiOutlineHome, HiOutlineUsers, HiOutlineTableCells, HiOutlinePaintBrush
 import '../style/navbar.css';
 
 function Navbar({ user, onLogout }) {
+  const handleLogout = () => {
+    if (window.confirm('האם להתנתק?')) onLogout();
+  };
   return (
     <nav className="navbar">
       <div className="navbar-brand">
@@ -58,7 +61,7 @@ function Navbar({ user, onLogout }) {
       </ul>
 
       <div className="navbar-footer">
-        <button className="navbar-link" onClick={onLogout}>
+        <button className="navbar-link" onClick={handleLogout}>
           <span className="icon"><HiOutlineArrowRightOnRectangle /></span>
           התנתקות
         </button>

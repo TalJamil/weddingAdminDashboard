@@ -43,6 +43,7 @@ function SeatingArrangement() {
   const [editingTable, setEditingTable] = useState(null);
   const [editName, setEditName] = useState('');
   const draggedGuest = useRef(null);
+  const dragLock = useRef(false);
 
   useEffect(() => {
     fetchData();
@@ -119,14 +120,20 @@ function SeatingArrangement() {
     if (!guestId) return;
     draggedGuest.current = null;
 
+    // נעילה — מונעת race condition בגרירות מקבילות
+    if (dragLock.current) {
+      alert('שיבוץ קודם עדיין בתהליך — המתן שניה');
+      return;
+    }
+
     // בדיקה שהמוזמן לא כבר בשולחן הזה
     const table = tables.find(t => t.number === tableNumber);
     if (table && table.guestIds.includes(guestId)) return;
 
+    dragLock.current = true;
     try {
       await axios.put(`${API}/${guestId}`, { tableNumber });
       setGuests(prev => prev.map(g => g._id === guestId ? { ...g, tableNumber } : g));
-      // הסרה משולחן קודם אם קיים
       setTables(prev => prev.map(t => ({
         ...t,
         guestIds: t.number === tableNumber
@@ -134,11 +141,15 @@ function SeatingArrangement() {
           : t.guestIds.filter(id => id !== guestId),
       })));
     } catch (err) {
-      console.error('שגיאה בעדכון שולחן', err);
+      alert(err.response?.data?.error || 'שגיאה בעדכון שולחן — הגרירה בוטלה');
+    } finally {
+      dragLock.current = false;
     }
   };
 
   const removeGuestFromTable = async (guestId, tableNumber) => {
+    if (dragLock.current) return;
+    dragLock.current = true;
     try {
       await axios.put(`${API}/${guestId}`, { tableNumber: null });
       setGuests(prev => prev.map(g => g._id === guestId ? { ...g, tableNumber: null } : g));
@@ -148,7 +159,9 @@ function SeatingArrangement() {
           : t
       ));
     } catch (err) {
-      console.error('שגיאה בהסרה מהשולחן', err);
+      alert(err.response?.data?.error || 'שגיאה בהסרת המוזמן מהשולחן');
+    } finally {
+      dragLock.current = false;
     }
   };
 

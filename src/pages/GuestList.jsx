@@ -214,20 +214,27 @@ function GuestList() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.fullName.trim()) return;
+    if (!form.fullName.trim()) {
+      setUploadMsg({ type: 'error', text: 'שם מלא הוא שדה חובה' });
+      setTimeout(() => setUploadMsg(null), 3000);
+      return;
+    }
 
     try {
       if (editingGuest) {
         const { data } = await axios.put(`${API}/${editingGuest._id}`, form);
         setGuests(prev => prev.map(g => g._id === editingGuest._id ? data : g));
+        setUploadMsg({ type: 'success', text: `${data.fullName} עודכן בהצלחה` });
       } else {
         const { data } = await axios.post(API, form);
         setGuests(prev => [...prev, data]);
+        setUploadMsg({ type: 'success', text: `${data.fullName} נוסף בהצלחה` });
       }
       setShowModal(false);
     } catch (err) {
-      console.error('שגיאה בשמירה', err);
+      setUploadMsg({ type: 'error', text: err.response?.data?.error || 'שגיאה בשמירה — הטופס נשאר פתוח' });
     }
+    setTimeout(() => setUploadMsg(null), 4000);
   };
 
   const deleteGuest = async (id) => {
@@ -390,7 +397,30 @@ function GuestList() {
           return;
         }
 
-        const validRows = rows.filter(row => row[nKey] && String(row[nKey]).trim());
+        const validRows = [];
+        const skippedRows = [];
+        rows.forEach((row, idx) => {
+          const rowNum = idx + 2; // +1 ל-header, +1 ל-1-based
+          const name = row[nKey];
+          if (!name || !String(name).trim()) {
+            skippedRows.push({ row: rowNum, reason: 'שם חסר' });
+            return;
+          }
+          if (tKey && row[tKey]) {
+            const phoneStr = String(row[tKey]).trim();
+            const digits = phoneStr.replace(/\D/g, '');
+            if (digits.length < 7) {
+              skippedRows.push({ row: rowNum, reason: `טלפון לא תקין: ${phoneStr}` });
+              return;
+            }
+          }
+          validRows.push(row);
+        });
+
+        if (validRows.length === 0) {
+          setUploadMsg({ type: 'error', text: `לא נמצאו שורות תקינות. דולגו: ${skippedRows.length} שורות` });
+          return;
+        }
 
         const parseSide = (val) => {
           if (!val) return 'חתן';
@@ -456,19 +486,26 @@ function GuestList() {
           return;
         }
 
-        setUploadMsg({ type: 'success', text: `נוספו ${addedCount} מוזמנים מהקובץ` });
+        let summary = `נוספו ${addedCount} מוזמנים מהקובץ`;
+        if (skippedRows.length > 0) {
+          const preview = skippedRows.slice(0, 5).map(s => `שורה ${s.row}: ${s.reason}`).join(', ');
+          const more = skippedRows.length > 5 ? ` ועוד ${skippedRows.length - 5}` : '';
+          summary += ` | דולגו ${skippedRows.length}: ${preview}${more}`;
+        }
+        setUploadMsg({ type: skippedRows.length > 0 ? 'warning' : 'success', text: summary });
       } catch {
         setUploadMsg({ type: 'error', text: 'שגיאה בקריאת הקובץ' });
       }
     };
     reader.readAsArrayBuffer(file);
     e.target.value = '';
-    setTimeout(() => setUploadMsg(null), 4000);
+    setTimeout(() => setUploadMsg(null), 8000);
   };
 
   const getInitials = (name) => {
-    const parts = name.split(' ');
-    return parts.length > 1 ? parts[0][0] + parts[1][0] : parts[0][0];
+    if (!name || !name.trim()) return '??';
+    const parts = name.trim().split(/\s+/);
+    return parts.length > 1 ? (parts[0][0] || '') + (parts[1][0] || '') : (parts[0][0] || '?');
   };
 
   const exportToExcel = (onlySelected = false) => {
@@ -619,7 +656,16 @@ function GuestList() {
   };
 
   const handleSendWhatsApp = async () => {
-    if (!waMessage.trim()) return;
+    if (!waMessage.trim()) {
+      setWaResult({ type: 'error', text: 'לא הוזנה הודעה' });
+      return;
+    }
+
+    // בדיקת חיבור WhatsApp לפני כל שליחה
+    if (!waConnected) {
+      setWaResult({ type: 'error', text: 'WhatsApp אינו מחובר. סרוק QR לפני שליחה.' });
+      return;
+    }
 
     // אישור לפני שליחה מרובה כדי למנוע שליחה בטעות לרשימה גדולה
     const isBulk = waTarget === 'selected' || !waTarget;

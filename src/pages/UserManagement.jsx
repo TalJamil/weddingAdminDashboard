@@ -9,6 +9,7 @@ function UserManagement() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState(null);
+  const [busyUserId, setBusyUserId] = useState(null);
 
   useEffect(() => {
     fetchUsers();
@@ -34,6 +35,8 @@ function UserManagement() {
   };
 
   const approveUser = async (id) => {
+    if (busyUserId) return;
+    setBusyUserId(id);
     try {
       const token = localStorage.getItem('token');
       const { data } = await axios.patch(`${API_URL}/auth/users/${id}/approve`, {}, {
@@ -43,10 +46,14 @@ function UserManagement() {
       showMsg('success', `${data.firstName} אושר בהצלחה ✓`);
     } catch (err) {
       showMsg('error', err.response?.data?.error || 'שגיאה באישור');
+    } finally {
+      setBusyUserId(null);
     }
   };
 
   const rejectUser = async (id) => {
+    if (busyUserId) return;
+    setBusyUserId(id);
     try {
       const token = localStorage.getItem('token');
       const { data } = await axios.patch(`${API_URL}/auth/users/${id}/reject`, {}, {
@@ -56,11 +63,15 @@ function UserManagement() {
       showMsg('success', `האישור של ${data.firstName} בוטל`);
     } catch (err) {
       showMsg('error', err.response?.data?.error || 'שגיאה בביטול');
+    } finally {
+      setBusyUserId(null);
     }
   };
 
   const toggleRole = async (id, currentRole) => {
+    if (busyUserId) return;
     const newRole = currentRole === 'superadmin' ? 'admin' : 'superadmin';
+    setBusyUserId(id);
     try {
       const token = localStorage.getItem('token');
       const { data } = await axios.patch(`${API_URL}/auth/users/${id}/role`, { role: newRole }, {
@@ -70,11 +81,15 @@ function UserManagement() {
       showMsg('success', `${data.firstName} הוגדר כ-${newRole === 'superadmin' ? 'סופר-אדמין' : 'אדמין'}`);
     } catch (err) {
       showMsg('error', err.response?.data?.error || 'שגיאה בשינוי תפקיד');
+    } finally {
+      setBusyUserId(null);
     }
   };
 
   const deleteUser = async (id, name) => {
+    if (busyUserId) return;
     if (!window.confirm(`למחוק את ${name}?`)) return;
+    setBusyUserId(id);
     try {
       const token = localStorage.getItem('token');
       await axios.delete(`${API_URL}/auth/users/${id}`, {
@@ -84,6 +99,8 @@ function UserManagement() {
       showMsg('success', `${name} נמחק מהמערכת`);
     } catch (err) {
       showMsg('error', err.response?.data?.error || 'שגיאה במחיקה');
+    } finally {
+      setBusyUserId(null);
     }
   };
 
@@ -124,10 +141,10 @@ function UserManagement() {
                   </div>
                 </div>
                 <div className="um-actions">
-                  <button className="um-btn um-btn-approve" onClick={() => approveUser(user._id)} title="אשר משתמש">
-                    <HiOutlineCheck /> אישור
+                  <button className="um-btn um-btn-approve" onClick={() => approveUser(user._id)} title="אשר משתמש" disabled={busyUserId === user._id}>
+                    <HiOutlineCheck /> {busyUserId === user._id ? 'מעדכן...' : 'אישור'}
                   </button>
-                  <button className="um-btn um-btn-delete" onClick={() => deleteUser(user._id, user.firstName)} title="מחק משתמש">
+                  <button className="um-btn um-btn-delete" onClick={() => deleteUser(user._id, user.firstName)} title="מחק משתמש" disabled={busyUserId === user._id}>
                     <HiOutlineTrash />
                   </button>
                 </div>
@@ -167,14 +184,15 @@ function UserManagement() {
                     className={`um-btn ${user.role === 'superadmin' ? 'um-btn-demote' : 'um-btn-promote'}`}
                     onClick={() => toggleRole(user._id, user.role)}
                     title={user.role === 'superadmin' ? 'הורד לאדמין' : 'הפוך לסופר-אדמין'}
+                    disabled={busyUserId === user._id}
                   >
                     <HiOutlineShieldCheck />
                     {user.role === 'superadmin' ? 'הורד לאדמין' : 'הפוך לסופר-אדמין'}
                   </button>
-                  <button className="um-btn um-btn-reject" onClick={() => rejectUser(user._id)} title="בטל אישור">
+                  <button className="um-btn um-btn-reject" onClick={() => rejectUser(user._id)} title="בטל אישור" disabled={busyUserId === user._id}>
                     <HiOutlineXMark />
                   </button>
-                  <button className="um-btn um-btn-delete" onClick={() => deleteUser(user._id, user.firstName)} title="מחק">
+                  <button className="um-btn um-btn-delete" onClick={() => deleteUser(user._id, user.firstName)} title="מחק" disabled={busyUserId === user._id}>
                     <HiOutlineTrash />
                   </button>
                 </div>
