@@ -622,43 +622,76 @@ function GuestList() {
     if (!waMessage.trim()) return;
 
     // אישור לפני שליחה מרובה כדי למנוע שליחה בטעות לרשימה גדולה
+    const isBulk = waTarget === 'selected' || !waTarget;
     if (waTarget === 'selected') {
       const count = selectedIds.size;
       if (count === 0) {
         setWaResult({ type: 'error', text: 'לא נבחרו מוזמנים' });
         return;
       }
-      if (!window.confirm(`ההודעה תישלח ל-${count} מוזמנים נבחרים. להמשיך?`)) return;
-    } else if (!waTarget) {
-      if (!window.confirm(`ההודעה תישלח לכל ${guests.length} המוזמנים ברשימה. להמשיך?`)) return;
+    }
+
+    if (isBulk) {
+      // שליפת קונפיגורציית anti-ban + הערכת זמן מהשרת
+      const count = waTarget === 'selected' ? selectedIds.size : guests.length;
+      try {
+        const { data: est } = await axios.post(`${WA_API}/bulk-estimate`, { count });
+        const cfg = est.config || {};
+        const lines = [
+          `ההודעה תישלח ל-${count} מוזמנים${waTarget === 'selected' ? ' נבחרים' : ''}.`,
+          ``,
+          `⏱ זמן משוער: ~${est.estimatedMinutes} דקות`,
+          `📊 מכסה יומית: ${cfg.sentToday}/${cfg.dailyCap} (נותרו ${cfg.remainingDailyQuota})`,
+          `🕒 שעות פעילות: ${cfg.activeHourStart}:00-${cfg.activeHourEnd}:00 ${cfg.withinActiveHours ? '✓' : '✗ מחוץ לשעות'}`,
+          `🛡 הגנות: השהייה אקראית ${cfg.minDelayMs/1000}-${cfg.maxDelayMs/1000}s, הפסקה ${cfg.batchPauseMs/1000}s כל ${cfg.batchSize} הודעות, סימולציית הקלדה`,
+          ``,
+          `להמשיך?`,
+        ];
+        if (!cfg.withinActiveHours) {
+          setWaResult({ type: 'error', text: `שליחה אסורה מחוץ לשעות הפעילות (${cfg.activeHourStart}:00-${cfg.activeHourEnd}:00)` });
+          return;
+        }
+        if (cfg.remainingDailyQuota < count) {
+          if (!window.confirm(`⚠ נותרו רק ${cfg.remainingDailyQuota} שליחות במכסה היומית מתוך ${count}. השאר ידולגו. להמשיך?`)) return;
+        } else if (!window.confirm(lines.join('\n'))) {
+          return;
+        }
+      } catch {
+        // אם ה-estimate נכשל — confirm פשוט
+        if (!window.confirm(`ההודעה תישלח ל-${count} מוזמנים. להמשיך?`)) return;
+      }
     }
 
     setWaSending(true);
     setWaResult(null);
     const invUrl = waInvitationUrl.trim() || undefined;
+    const formatSummary = (s, expected) => {
+      const parts = [`נשלחו: ${s.sent}`];
+      if (s.failed) parts.push(`נכשלו: ${s.failed}`);
+      if (s.invalid) parts.push(`לא רשומים בוואטסאפ: ${s.invalid}`);
+      if (s.skipped) parts.push(`דולגו (תקרה יומית): ${s.skipped}`);
+      let text = parts.join(' | ');
+      if (expected != null && s.total !== expected) {
+        text = `⚠ בחרת ${expected} אך עובדו ${s.total}. ` + text;
+      }
+      return text;
+    };
     try {
       if (waTarget === 'selected') {
         const expectedCount = selectedIds.size;
         const { data } = await axios.post(`${WA_API}/send-all`, { message: waMessage, invitationUrl: invUrl, guestIds: [...selectedIds] });
-        const sent = data.results.filter(r => r.status === 'sent').length;
-        const failed = data.results.filter(r => r.status === 'failed').length;
-        const total = sent + failed;
-        const mismatch = total !== expectedCount;
-        setWaResult({
-          type: mismatch ? 'warning' : 'success',
-          text: mismatch
-            ? `אזהרה: בחרת ${expectedCount} אך נשלחו רק ל-${total} (נשלחו: ${sent} | נכשלו: ${failed}). ייתכן שחלק מהמוזמנים נמחקו.`
-            : `נשלחו: ${sent} | נכשלו: ${failed}`,
-        });
-        if (!mismatch) setSelectedIds(new Set());
+        const s = data.summary || {};
+        const hasIssues = (s.failed || 0) + (s.invalid || 0) + (s.skipped || 0) > 0 || s.total !== expectedCount;
+        setWaResult({ type: hasIssues ? 'warning' : 'success', text: formatSummary(s, expectedCount) });
+        if (!hasIssues) setSelectedIds(new Set());
       } else if (waTarget) {
         await axios.post(`${WA_API}/send`, { phone: waTarget.phone, message: waMessage, invitationUrl: invUrl });
         setWaResult({ type: 'success', text: `ההודעה נשלחה ל-${waTarget.fullName}` });
       } else {
         const { data } = await axios.post(`${WA_API}/send-all`, { message: waMessage, invitationUrl: invUrl });
-        const sent = data.results.filter(r => r.status === 'sent').length;
-        const failed = data.results.filter(r => r.status === 'failed').length;
-        setWaResult({ type: 'success', text: `נשלחו: ${sent} | נכשלו: ${failed}` });
+        const s = data.summary || {};
+        const hasIssues = (s.failed || 0) + (s.invalid || 0) + (s.skipped || 0) > 0;
+        setWaResult({ type: hasIssues ? 'warning' : 'success', text: formatSummary(s) });
       }
       await fetchGuests();
     } catch (err) {
