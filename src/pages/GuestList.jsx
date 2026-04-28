@@ -68,10 +68,9 @@ function GuestList() {
   const fileInputRef = useRef(null);
   const [showWaModal, setShowWaModal] = useState(false);
   const [waTarget, setWaTarget] = useState(null); // null = send to all, guest object = send to one
-  const [waMessage, setWaMessage] = useState('');
-  const [waMessageEn, setWaMessageEn] = useState('');
-  const [waMessageIt, setWaMessageIt] = useState('');
-  const [waActiveLangTab, setWaActiveLangTab] = useState('he');
+  // הודעת ברירת המחדל לכל המוזמנים בעברית — השפה מותאמת אוטומטית לפי ההזמנה עצמה (דרך שדה language בלד מוזמן).
+  const DEFAULT_WA_MESSAGE = 'היי {name} 💍\nאתם מוזמנים לחתונה שלנו!\nלאישור הגעה:\n{link}';
+  const [waMessage] = useState(DEFAULT_WA_MESSAGE);
   const [waInvitationUrl, setWaInvitationUrl] = useState('');
   const [waSending, setWaSending] = useState(false);
   const [waResult, setWaResult] = useState(null);
@@ -727,23 +726,18 @@ function GuestList() {
 
   const openWaModal = (guest = null) => {
     setWaTarget(guest);
-    setWaMessage('');
     setWaResult(null);
     setShowWaModal(true);
   };
 
   const openWaModalForSelected = () => {
     setWaTarget('selected');
-    setWaMessage('');
     setWaResult(null);
     setShowWaModal(true);
   };
 
   const handleSendWhatsApp = async () => {
-    if (!waMessage.trim()) {
-      setWaResult({ type: 'error', text: 'לא הוזנה הודעה' });
-      return;
-    }
+    // הודעה קבועה — לא צריך לבדוק תוכן מהמשתמש.
 
     // בדיקת חיבור WhatsApp לפני כל שליחה
     if (!waConnected) {
@@ -815,11 +809,8 @@ function GuestList() {
     setWaResult(null);
     const invUrl = waInvitationUrl.trim() || undefined;
 
-    // הרכבת מבנה ההודעה: אם יש תרגום לאנגלית/איטלקית — שלח object לשרת
-    const useMultilang = waMessageEn.trim() || waMessageIt.trim();
-    const messagePayload = useMultilang
-      ? { he: waMessage, en: waMessageEn.trim() || waMessage, it: waMessageIt.trim() || waMessage }
-      : waMessage;
+    // הודעה אחידה בעברית לכולם — ההזמנה עצמה מותאמת לשפה לפי המוזמן.
+    const messagePayload = waMessage;
     try {
       if (waTarget === 'selected' || !waTarget) {
         // שליחה מרובה — אסינכרונית. השרת מחזיר 202 עם jobId, השליחה ממשיכה ברקע.
@@ -1294,69 +1285,9 @@ function GuestList() {
                   הקישור ישלח אוטומטית עם מספר הטלפון של כל מוזמן — כך השם שלו יופיע אוטומטית באתר
                 </p>
               </div>
-              <div className="form-group">
-                <label>תוכן ההודעה</label>
-                {/* טאבי שפה — מאפשרים להתאים מסר לפי שפת המוזמן */}
-                <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-                  {[
-                    { key: 'he', label: '🇮🇱 עברית' },
-                    { key: 'en', label: '🇬🇧 English' },
-                    { key: 'it', label: '🇮🇹 Italiano' },
-                  ].map(tab => (
-                    <button
-                      key={tab.key}
-                      type="button"
-                      onClick={() => setWaActiveLangTab(tab.key)}
-                      style={{
-                        padding: '6px 12px',
-                        fontSize: 12,
-                        borderRadius: 6,
-                        border: '1px solid',
-                        borderColor: waActiveLangTab === tab.key ? '#16a34a' : '#d1d5db',
-                        background: waActiveLangTab === tab.key ? '#f0fdf4' : '#fff',
-                        color: waActiveLangTab === tab.key ? '#15803d' : '#374151',
-                        fontWeight: waActiveLangTab === tab.key ? 600 : 400,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
-                </div>
-                {waActiveLangTab === 'he' && (
-                  <textarea
-                    rows={4}
-                    value={waMessage}
-                    onChange={(e) => setWaMessage(e.target.value)}
-                    placeholder={'היי {name} 💍\nאתם מוזמנים לחתונה שלנו!\nלאישור הגעה:\n{link}'}
-                    style={{ resize: 'vertical', width: '100%' }}
-                    dir="rtl"
-                  />
-                )}
-                {waActiveLangTab === 'en' && (
-                  <textarea
-                    rows={4}
-                    value={waMessageEn}
-                    onChange={(e) => setWaMessageEn(e.target.value)}
-                    placeholder={'Hi {name} 💍\nYou are invited to our wedding!\nRSVP:\n{link}\n\n(Leave empty to use Hebrew message)'}
-                    style={{ resize: 'vertical', width: '100%' }}
-                    dir="ltr"
-                  />
-                )}
-                {waActiveLangTab === 'it' && (
-                  <textarea
-                    rows={4}
-                    value={waMessageIt}
-                    onChange={(e) => setWaMessageIt(e.target.value)}
-                    placeholder={'Ciao {name} 💍\nSiete invitati al nostro matrimonio!\nConfermate la presenza:\n{link}\n\n(Lascia vuoto per usare il messaggio in ebraico)'}
-                    style={{ resize: 'vertical', width: '100%' }}
-                    dir="ltr"
-                  />
-                )}
-                <p style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>
-                  {'השתמשו ב-{name} לשם המוזמן ו-{link} לקישור אישי — לכל מוזמן יוצג הטקסט בשפה שלו'}
-                </p>
-              </div>
+              <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 8, padding: 10, background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 6 }}>
+                💡 ההודעה בוואצאפ תישלח בעברית עם קישור אישי לכל מוזמן. ההזמנה עצמה (הדף שייפתח) תוצג אוטומטית בשפה שמוגדרת למוזמן.
+              </p>
               {waResult && (
                 <div style={{
                   padding: '10px 16px',
@@ -1376,7 +1307,7 @@ function GuestList() {
               <button
                 className="btn btn-whatsapp"
                 onClick={handleSendWhatsApp}
-                disabled={waSending || !waMessage.trim()}
+                disabled={waSending}
               >
                 {waSending ? 'שולח...' : <><HiOutlinePaperAirplane /> שלח בוואצאפ</>}
               </button>
