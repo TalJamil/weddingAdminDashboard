@@ -134,7 +134,7 @@ function GuestList() {
     fetchGuests();
     checkWaStatus();
     // Poll WhatsApp status every 10s
-    const interval = setInterval(checkWaStatus, 10000);
+    const interval = setInterval(checkWaStatus, 3000);
     return () => clearInterval(interval);
   }, []);
 
@@ -159,13 +159,13 @@ function GuestList() {
         const { data } = await axios.get(`${WA_API}/status`);
         setWaConnected(data.isReady);
         setWaAuthenticated(!!data.isAuthenticated);
-        if (data.isReady) {
+        // ברגע שהטלפון נקלט (authenticated) — מתייחסים אליו כמחובר וסוגרים את ה-modal
+        if (data.isReady || data.isAuthenticated) {
           setQrCode(null);
-        } else if (!data.isAuthenticated && data.hasQR) {
+          setShowQrModal(false);
+        } else if (data.hasQR) {
           const qrRes = await axios.get(`${WA_API}/qr`);
           if (qrRes.data.qr) setQrCode(qrRes.data.qr);
-        } else if (data.isAuthenticated) {
-          setQrCode(null);
         }
       } catch {}
     }, 2000);
@@ -893,9 +893,9 @@ function GuestList() {
             <h1>רשימת מוזמנים</h1>
             <p>ניהול המוזמנים לחתונה — {guests.length} מוזמנים, {totalGuests} אורחים סה"כ</p>
           </div>
-          <button className={`wa-status-btn ${waConnected ? 'connected' : 'disconnected'}`} onClick={openQrModal}>
+          <button className={`wa-status-btn ${(waConnected || waAuthenticated) ? 'connected' : 'disconnected'}`} onClick={openQrModal}>
             <HiOutlineSignal />
-            {waConnected ? 'WhatsApp מחובר' : 'חבר WhatsApp'}
+            {waConnected ? 'WhatsApp מחובר' : waAuthenticated ? 'WhatsApp מתסנכרן...' : 'חבר WhatsApp'}
           </button>
         </div>
       </div>
