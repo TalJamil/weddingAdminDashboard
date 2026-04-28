@@ -24,76 +24,24 @@ const pad2 = (n) => String(n ?? 0).padStart(2, '0');
 // תצוגת טלפון בפורמט מקומי לפי שפה — לקריאה נוחה למשתמש
 // (במסד נשמר בפורמט בינלאומי בשביל WhatsApp)
 // תצוגת המספר נקבעת לפי הספרות עצמן — לא לפי שפת המוזמן
-const formatPhoneForDisplay = (phone, _language) => {
+const formatPhoneForDisplay = (phone) => {
   if (!phone) return '';
-  const digits = phone.toString().replace(/[^\d]/g, '');
-  if (digits.startsWith('972')) {
+  const raw = phone.toString().trim();
+  // אם המשתמש כבר שמר עם + או עם 0 — מציגים כמו שהוא
+  if (raw.startsWith('+') || raw.startsWith('0')) return raw;
+  const digits = raw.replace(/[^\d]/g, '');
+  // הצגה ידידותית למספרים ישראלים ישנים ב-DB בפורמט 972XXX
+  if (digits.startsWith('972') && digits.length === 12) {
     return '0' + digits.slice(3);
   }
-  if (digits.startsWith('39')) {
-    return digits.slice(2);
-  }
-  return digits;
+  // אחרת — מוסיפים + למספרים בינלאומיים
+  return '+' + digits;
 };
 
-// אפשרויות קידומת מדינה (ניתן להוסיף עוד בעתיד)
-const PHONE_PREFIXES = [
-  { code: '+972', label: '🇮🇱 +972', country: 'IL' },
-  { code: '+39',  label: '🇮🇹 +39',  country: 'IT' },
-  { code: '+44',  label: '🇬🇧 +44',  country: 'UK' },
-  { code: '+1',   label: '🇺🇸 +1',   country: 'US' },
-];
-
-// זיהוי קידומת מתוך מספר שמור (כל הספרות, ללא +)
-// ⚠️ לא נקבע לפי שפה! שפה היא רק לתוכן ההזמנה. הקידומת נקבעת *אך ורק* לפי הספרות שנשמרו.
-const detectPrefix = (phone, _fallbackLang) => {
-  const d = (phone || '').toString().replace(/[^\d]/g, '');
-  if (d.startsWith('972')) return '+972';
-  if (d.startsWith('39')) return '+39';
-  if (d.startsWith('44')) return '+44';
-  if (d.startsWith('1')) return '+1';
-  // ברירת מחדל קבועה — ישראל (לא תלוי בשפה)
-  return '+972';
-};
-
-// חיתוך הקידומת מתוך המספר השמור והחזרת החלק המקומי בלבד (ספרות בלבד)
-const stripPrefix = (phone, prefix) => {
-  const d = (phone || '').toString().replace(/[^\d]/g, '');
-  const p = (prefix || '').replace('+', '');
-  if (p && d.startsWith(p)) return d.slice(p.length);
-  return d;
-};
-
-// הרכבת מספר לשליחה לשרת:
-// • מוריד מקפים/רווחות מכל מקום
-// • אם המשתמש הקליד מספר עם + (בינלאומי) — עוברים אותו כמו שהוא, ללא תלוי בקידומת הנבחרת
-// • אם המספר כבר מתחיל בספרות קידומת המדינה — לא מוסיפים שוב
-// • אם מתחיל ב-0 (ישראלי/איטלקי מקומי) — מסירים את ה-0 ומחברים עם קידומת המדינה
-const buildPhoneForSubmit = (localValue, prefix) => {
-  const raw = (localValue || '').toString().trim();
-
-  // משתמש הקליד מספר עם + מובנה — עוברים כמו שהוא (מסיר מקפים)
-  if (raw.startsWith('+')) {
-    const d = raw.replace(/[^\d]/g, '');
-    return d ? '+' + d : '';
-  }
-
-  // הסר כל תו שאינו ספרה (מקפ, רווח, סוגריים וכו')
-  const digits = raw.replace(/[^\d]/g, '');
-  if (!digits) return '';
-
-  const prefixDigits = (prefix || '+972').replace('+', '');
-
-  // אם המשתמש כבר צירף את קידומת המדינה לפני (למשל digits=972548370092 עם prefix=+972) — לא מוסיפים שוב
-  if (digits.startsWith(prefixDigits) && digits.length > prefixDigits.length + 4) {
-    return '+' + digits;
-  }
-
-  // הסר אפס מוביל (מספר מקומי ישראלי: 05... או איטלקי: 0...)
-  const local = digits.replace(/^0+/, '');
-  if (!local) return '';
-
-  return `${prefix || '+972'}${local}`;
+// ניקוי מספר הטלפון לפני שמירה: מסיר מקפים, רווחים, סוגריים. שומר ספרות ו+ בהתחלה אם קיים.
+const cleanPhoneInput = (phone) => {
+  if (!phone) return '';
+  return phone.toString().replace(/[^\d+]/g, '');
 };
 
 const categoryColors = {
@@ -111,7 +59,7 @@ function GuestList() {
   const [activeFilter, setActiveFilter] = useState('הכל');
   const [showModal, setShowModal] = useState(false);
   const [editingGuest, setEditingGuest] = useState(null);
-  const [form, setForm] = useState({ fullName: '', phone: '', phonePrefix: '+972', numberOfGuests: 1, side: 'חתן', status: 'ממתין', language: 'he', category: '', categoryDescription: '' });
+  const [form, setForm] = useState({ fullName: '', phone: '', numberOfGuests: 1, side: 'חתן', status: 'ממתין', language: 'he', category: '', categoryDescription: '' });
   const [formError, setFormError] = useState(null);
   const [formSaving, setFormSaving] = useState(false);
   const [activeCategoryFilter, setActiveCategoryFilter] = useState('הכל');
@@ -135,7 +83,7 @@ function GuestList() {
   const [selectedIds, setSelectedIds] = useState(new Set());
 
   // Bulk add state
-  const emptyBulkRow = () => ({ fullName: '', phone: '', phonePrefix: '+972', numberOfGuests: 1, side: 'חתן', status: 'ממתין', language: 'he', category: '', categoryDescription: '' });
+  const emptyBulkRow = () => ({ fullName: '', phone: '', numberOfGuests: 1, side: 'חתן', status: 'ממתין', language: 'he', category: '', categoryDescription: '' });
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [bulkRows, setBulkRows] = useState([emptyBulkRow(), emptyBulkRow(), emptyBulkRow()]);
   const [bulkSaving, setBulkSaving] = useState(false);
@@ -283,18 +231,16 @@ function GuestList() {
 
   const openAddModal = () => {
     setEditingGuest(null);
-    setForm({ fullName: '', phone: '', phonePrefix: '+972', numberOfGuests: 1, side: 'חתן', status: 'ממתין', language: 'he', category: '', categoryDescription: '' });
+    setForm({ fullName: '', phone: '', numberOfGuests: 1, side: 'חתן', status: 'ממתין', language: 'he', category: '', categoryDescription: '' });
     setFormError(null);
     setShowModal(true);
   };
 
   const openEditModal = (guest) => {
     setEditingGuest(guest);
-    const detectedPrefix = detectPrefix(guest.phone, guest.language || 'he');
     setForm({
       fullName: guest.fullName,
-      phone: stripPrefix(guest.phone, detectedPrefix),
-      phonePrefix: detectedPrefix,
+      phone: formatPhoneForDisplay(guest.phone),
       numberOfGuests: guest.numberOfGuests,
       side: guest.side,
       status: guest.status,
@@ -316,10 +262,9 @@ function GuestList() {
 
     setFormSaving(true);
     try {
-      // הרכבת מספר טלפון מלא לפי הקידומת שנבחרה בטופס, ללא תלות בשפה
-      const fullPhone = buildPhoneForSubmit(form.phone, form.phonePrefix);
-      const payload = { ...form, phone: fullPhone };
-      delete payload.phonePrefix;
+      // שומרים את המספר כמו שהוקלד (רק מנקים מקפים/רווחים)
+      const cleanedPhone = cleanPhoneInput(form.phone);
+      const payload = { ...form, phone: cleanedPhone };
       if (editingGuest) {
         const { data } = await axios.put(`${API}/${editingGuest._id}`, payload);
         setGuests(prev => prev.map(g => g._id === editingGuest._id ? data : g));
@@ -696,7 +641,7 @@ function GuestList() {
       .map((r, idx) => ({
         _row: idx + 1,
         fullName: (r.fullName || '').trim(),
-        phone: buildPhoneForSubmit(r.phone, r.phonePrefix || '+972'),
+        phone: cleanPhoneInput(r.phone),
         numberOfGuests: parseInt(r.numberOfGuests, 10) >= 1 ? parseInt(r.numberOfGuests, 10) : 1,
         side: r.side || 'חתן',
         status: r.status || 'ממתין',
@@ -890,11 +835,17 @@ function GuestList() {
         });
         if (waTarget === 'selected') setSelectedIds(new Set());
       } else if (waTarget) {
-        // הודעה יחידה — בחירת הודעה לפי שפת המוזמן
-        const lang = waTarget.language || 'he';
-        const singleMsg = useMultilang ? messagePayload[lang] : waMessage;
-        await axios.post(`${WA_API}/send`, { phone: waTarget.phone, message: singleMsg, invitationUrl: invUrl });
-        setWaResult({ type: 'success', text: `ההודעה נשלחה ל-${waTarget.fullName}` });
+        // הודעה יחידה — מנותבת דרך מערכת ה-Jobs כדי שתופיע בלשונית "WhatsApp ברקע"
+        const { data } = await axios.post(`${WA_API}/send-all`, {
+          message: messagePayload,
+          invitationUrl: invUrl,
+          guestIds: [waTarget._id],
+        });
+        setWaResult({
+          type: 'success',
+          text: `\u05d4\u05e9\u05dc\u05d9\u05d7\u05d4 \u05dc-${waTarget.fullName} \u05d4\u05ea\u05d7\u05d9\u05dc\u05d4 \u05d1\u05e8\u05e7\u05e2. \u05dc\u05de\u05e2\u05e7\u05d1 \u05d7\u05d9 \u05dc\u05d7\u05e5/\u05d9 \u05e2\u05dc \u201cWhatsApp \u05d1\u05e8\u05e7\u05e2\u201d \u05d1\u05ea\u05e4\u05e8\u05d9\u05d8.`,
+          jobId: data.jobId,
+        });
       }
       await fetchGuests();
     } catch (err) {
@@ -1229,40 +1180,13 @@ function GuestList() {
                 <div className="form-row">
                   <div className="form-group">
                     <label>טלפון</label>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <select
-                        value={form.phonePrefix}
-                        onChange={(e) => setForm({ ...form, phonePrefix: e.target.value })}
-                        style={{ width: 110, flexShrink: 0 }}
-                        title="קידומת מדינה"
-                      >
-                        {PHONE_PREFIXES.map(p => (
-                          <option key={p.code} value={p.code}>{p.label}</option>
-                        ))}
-                      </select>
-                      <input
-                        type="tel"
-                        value={form.phone}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          // אם המשתמש הקליד מספר עם + בהתחלה — משנים קידומת אוטומטית
-                          if (val.startsWith('+')) {
-                            const detected = detectPrefix(val);
-                            const stripped = stripPrefix(val, detected);
-                            setForm({ ...form, phonePrefix: detected, phone: stripped });
-                          } else {
-                            setForm({ ...form, phone: val });
-                          }
-                        }}
-                        placeholder={form.phonePrefix === '+972' ? '05X-XXXXXXX' : form.phonePrefix === '+39' ? '3XX XXX XXXX' : 'XXXXXXXXXX'}
-                        style={{ flex: 1 }}
-                      />
-                    </div>
-                    {form.phone && (
-                      <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 6, paddingRight: 4 }}>
-                        יישמר כ-WhatsApp: <strong style={{ direction: 'ltr', display: 'inline-block' }}>{buildPhoneForSubmit(form.phone, form.phonePrefix) || '—'}</strong>
-                      </div>
-                    )}
+                    <input
+                      type="tel"
+                      value={form.phone}
+                      onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                      placeholder="לדוגמה: 0548370092 או +393921754018"
+                      style={{ width: '100%' }}
+                    />
                   </div>
                   <div className="form-group">
                     <label>מספר אורחים</label>
@@ -1594,34 +1518,13 @@ function GuestList() {
                           />
                         </td>
                         <td>
-                          <div style={{ display: 'flex', gap: 4 }}>
-                            <select
-                              value={row.phonePrefix || '+972'}
-                              onChange={(e) => updateBulkRow(idx, 'phonePrefix', e.target.value)}
-                              style={{ width: 90, flexShrink: 0 }}
-                              title="קידומת מדינה"
-                            >
-                              {PHONE_PREFIXES.map(p => (
-                                <option key={p.code} value={p.code}>{p.code}</option>
-                              ))}
-                            </select>
-                            <input
-                              type="tel"
-                              value={row.phone}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                if (val.startsWith('+')) {
-                                  const detected = detectPrefix(val);
-                                  const stripped = stripPrefix(val, detected);
-                                  setBulkRows(prev => prev.map((r, i) => i === idx ? { ...r, phonePrefix: detected, phone: stripped } : r));
-                                } else {
-                                  updateBulkRow(idx, 'phone', val);
-                                }
-                              }}
-                              placeholder={(row.phonePrefix || '+972') === '+39' ? '3XX XXX XXXX' : '05X-XXXXXXX'}
-                              style={{ flex: 1, minWidth: 0 }}
-                            />
-                          </div>
+                          <input
+                            type="tel"
+                            value={row.phone}
+                            onChange={(e) => updateBulkRow(idx, 'phone', e.target.value)}
+                            placeholder="0548370092 או +393921754018"
+                            style={{ width: '100%', minWidth: 200 }}
+                          />
                         </td>
                         <td>
                           <input
