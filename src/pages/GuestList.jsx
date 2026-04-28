@@ -571,7 +571,8 @@ function GuestList() {
 
   const handleBulkSubmit = async () => {
     const valid = bulkRows
-      .map(r => ({
+      .map((r, idx) => ({
+        _row: idx + 1,
         fullName: (r.fullName || '').trim(),
         phone: (r.phone || '').trim(),
         numberOfGuests: parseInt(r.numberOfGuests, 10) >= 1 ? parseInt(r.numberOfGuests, 10) : 1,
@@ -588,20 +589,35 @@ function GuestList() {
       return;
     }
 
+    const payload = valid.map(({ _row, ...rest }) => rest);
+
     setBulkSaving(true);
     setBulkResult(null);
     try {
-      const { data, status } = await axios.post(`${API}/bulk`, { guests: valid }, {
-        validateStatus: (s) => (s >= 200 && s < 300) || s === 207,
+      const { data, status } = await axios.post(`${API}/bulk`, { guests: payload }, {
+        validateStatus: (s) => s >= 200 && s < 500, // מקבלים הכל כדי לראות את ה-skipped גם ב-400
       });
+      console.log('[bulk-add response]', status, data);
+
       if (data.inserted?.length) {
         setGuests(prev => [...prev, ...data.inserted]);
-      } else {
-        await fetchGuests();
       }
       const added = data.insertedCount || data.inserted?.length || 0;
       const skipped = Array.isArray(data.skipped) ? data.skipped : [];
-      if (status === 207 || skipped.length > 0) {
+
+      if (added === 0 && skipped.length === 0) {
+        // מקרה חשוד — השרת החזיר 0/0
+        setBulkResult({
+          type: 'error',
+          text: data.error || 'לא נוסף אף מוזמן ולא נתקבלה סיבה. בדוק ב-DevTools → Network → bulk לפרטים.',
+        });
+      } else if (added === 0 && skipped.length > 0) {
+        setBulkResult({
+          type: 'error',
+          text: `לא נוסף אף מוזמן — ${skipped.length} דולגו`,
+          skipped,
+        });
+      } else if (skipped.length > 0) {
         setBulkResult({
           type: 'warning',
           text: `נוספו ${added} מוזמנים, ${skipped.length} דולגו`,
@@ -614,10 +630,11 @@ function GuestList() {
         setBulkRows([emptyBulkRow(), emptyBulkRow(), emptyBulkRow()]);
       }
     } catch (err) {
+      console.error('[bulk-add error]', err);
       const d = err.response?.data;
       setBulkResult({
         type: 'error',
-        text: d?.error || 'שגיאה בהוספת המוזמנים',
+        text: d?.error || err.message || 'שגיאה בהוספת המוזמנים',
         skipped: Array.isArray(d?.skipped) ? d.skipped : [],
       });
     }
