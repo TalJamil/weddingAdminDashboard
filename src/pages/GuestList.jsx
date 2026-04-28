@@ -1140,6 +1140,8 @@ function GuestList() {
                     {formError}
                   </div>
                 )}
+                <div className="form-group">
+                  <label>שם מלא</label>
                   <input
                     type="text"
                     value={form.fullName}

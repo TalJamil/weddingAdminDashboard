@@ -63,7 +63,7 @@ function Navbar({ user, onLogout }) {
         <li>
           <NavLink to="/whatsapp" className={({ isActive }) => `navbar-link ${isActive ? 'active' : ''}`}>
             <span className="icon"><HiOutlinePaperAirplane /></span>
-            <span style={{ flex: 1 }}>WhatsApp ברקע</span>
+            <span style={{ flex: 1 }}>סטטוס וואטסאפ</span>
             {activeJob && (
               <span style={{
                 fontSize: 11,
