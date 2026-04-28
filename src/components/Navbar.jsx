@@ -1,11 +1,39 @@
 import { NavLink } from 'react-router-dom';
-import { HiOutlineHome, HiOutlineUsers, HiOutlineTableCells, HiOutlinePaintBrush, HiOutlineClipboardDocumentList, HiOutlineArrowRightOnRectangle, HiOutlineShieldCheck, HiOutlineHeart } from 'react-icons/hi2';
+import { useEffect, useState } from 'react';
+import axios from 'axios';
+import { HiOutlineHome, HiOutlineUsers, HiOutlineTableCells, HiOutlinePaintBrush, HiOutlineClipboardDocumentList, HiOutlineArrowRightOnRectangle, HiOutlineShieldCheck, HiOutlineHeart, HiOutlinePaperAirplane } from 'react-icons/hi2';
 import '../style/navbar.css';
 
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+
 function Navbar({ user, onLogout }) {
+  const [activeJob, setActiveJob] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const fetchActive = async () => {
+      try {
+        const { data } = await axios.get(`${API_URL}/whatsapp/jobs`);
+        if (cancelled) return;
+        const running = (data.jobs || []).find((j) => j.status === 'running');
+        setActiveJob(running || null);
+      } catch {
+        if (!cancelled) setActiveJob(null);
+      }
+    };
+    fetchActive();
+    const id = setInterval(fetchActive, 3000);
+    return () => { cancelled = true; clearInterval(id); };
+  }, []);
+
   const handleLogout = () => {
     if (window.confirm('האם להתנתק?')) onLogout();
   };
+
+  const activePct = activeJob && activeJob.total > 0
+    ? Math.round(((activeJob.sent + activeJob.failed + activeJob.invalid + activeJob.skipped) / activeJob.total) * 100)
+    : 0;
+
   return (
     <nav className="navbar">
       <div className="navbar-brand">
@@ -31,6 +59,44 @@ function Navbar({ user, onLogout }) {
             <span className="icon"><HiOutlineTableCells /></span>
             סידור שולחנות
           </NavLink>
+        </li>
+        <li>
+          <NavLink to="/whatsapp" className={({ isActive }) => `navbar-link ${isActive ? 'active' : ''}`}>
+            <span className="icon"><HiOutlinePaperAirplane /></span>
+            <span style={{ flex: 1 }}>WhatsApp ברקע</span>
+            {activeJob && (
+              <span style={{
+                fontSize: 11,
+                background: '#16a34a',
+                color: '#fff',
+                padding: '2px 8px',
+                borderRadius: 999,
+                fontWeight: 700,
+                marginInlineStart: 6,
+                animation: 'pulse 1.5s ease-in-out infinite',
+              }}>
+                {activePct}%
+              </span>
+            )}
+          </NavLink>
+          {activeJob && (
+            <div style={{
+              height: 3,
+              background: '#e5e7eb',
+              marginTop: 2,
+              marginInlineStart: 38,
+              marginInlineEnd: 14,
+              borderRadius: 2,
+              overflow: 'hidden',
+            }}>
+              <div style={{
+                height: '100%',
+                width: `${activePct}%`,
+                background: '#16a34a',
+                transition: 'width 1s linear',
+              }} />
+            </div>
+          )}
         </li>
         <li>
           <NavLink to="/design" className={({ isActive }) => `navbar-link ${isActive ? 'active' : ''}`}>
@@ -66,6 +132,9 @@ function Navbar({ user, onLogout }) {
           התנתקות
         </button>
       </div>
+      <style>{`
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+      `}</style>
     </nav>
   );
 }

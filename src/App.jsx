@@ -9,6 +9,7 @@ import SiteDesign from './pages/SiteDesign';
 import Changes from './pages/Changes';
 import Blessings from './pages/Blessings';
 import UserManagement from './pages/UserManagement';
+import WhatsAppJobs from './pages/WhatsAppJobs';
 import AuthPage from './pages/AuthPage';
 import './style/global.css';
 
@@ -94,6 +95,7 @@ function App() {
           <Route path="/design" element={<SiteDesign />} />
           <Route path="/blessings" element={<Blessings />} />
           <Route path="/changes" element={<Changes />} />
+          <Route path="/whatsapp" element={<WhatsAppJobs />} />
           {user?.role === 'superadmin' && (
             <Route path="/users" element={<UserManagement />} />
           )}

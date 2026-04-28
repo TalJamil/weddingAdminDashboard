@@ -758,40 +758,38 @@ function GuestList() {
     const messagePayload = useMultilang
       ? { he: waMessage, en: waMessageEn.trim() || waMessage, it: waMessageIt.trim() || waMessage }
       : waMessage;
-    const formatSummary = (s, expected) => {
-      const parts = [`נשלחו: ${s.sent}`];
-      if (s.failed) parts.push(`נכשלו: ${s.failed}`);
-      if (s.invalid) parts.push(`לא רשומים בוואטסאפ: ${s.invalid}`);
-      if (s.skipped) parts.push(`דולגו (תקרה יומית): ${s.skipped}`);
-      let text = parts.join(' | ');
-      if (expected != null && s.total !== expected) {
-        text = `⚠ בחרת ${expected} אך עובדו ${s.total}. ` + text;
-      }
-      return text;
-    };
     try {
-      if (waTarget === 'selected') {
-        const expectedCount = selectedIds.size;
-        const { data } = await axios.post(`${WA_API}/send-all`, { message: messagePayload, invitationUrl: invUrl, guestIds: [...selectedIds] });
-        const s = data.summary || {};
-        const hasIssues = (s.failed || 0) + (s.invalid || 0) + (s.skipped || 0) > 0 || s.total !== expectedCount;
-        setWaResult({ type: hasIssues ? 'warning' : 'success', text: formatSummary(s, expectedCount) });
-        if (!hasIssues) setSelectedIds(new Set());
+      if (waTarget === 'selected' || !waTarget) {
+        // שליחה מרובה — אסינכרונית. השרת מחזיר 202 עם jobId, השליחה ממשיכה ברקע.
+        const payload = waTarget === 'selected'
+          ? { message: messagePayload, invitationUrl: invUrl, guestIds: [...selectedIds] }
+          : { message: messagePayload, invitationUrl: invUrl };
+        const { data } = await axios.post(`${WA_API}/send-all`, payload);
+        const totalQueued = data.total || 0;
+        setWaResult({
+          type: 'success',
+          text: `\u05d4\u05e9\u05dc\u05d9\u05d7\u05d4 \u05d4\u05ea\u05d7\u05d9\u05dc\u05d4 \u05d1\u05e8\u05e7\u05e2 (${totalQueued} \u05de\u05d5\u05d6\u05de\u05e0\u05d9\u05dd). \u05dc\u05de\u05e2\u05e7\u05d1 \u05d7\u05d9 \u05dc\u05d7\u05e5/\u05d9 \u05e2\u05dc \u201cWhatsApp \u05d1\u05e8\u05e7\u05e2\u201d \u05d1\u05ea\u05e4\u05e8\u05d9\u05d8.`,
+          jobId: data.jobId,
+        });
+        if (waTarget === 'selected') setSelectedIds(new Set());
       } else if (waTarget) {
         // הודעה יחידה — בחירת הודעה לפי שפת המוזמן
         const lang = waTarget.language || 'he';
         const singleMsg = useMultilang ? messagePayload[lang] : waMessage;
         await axios.post(`${WA_API}/send`, { phone: waTarget.phone, message: singleMsg, invitationUrl: invUrl });
         setWaResult({ type: 'success', text: `ההודעה נשלחה ל-${waTarget.fullName}` });
-      } else {
-        const { data } = await axios.post(`${WA_API}/send-all`, { message: messagePayload, invitationUrl: invUrl });
-        const s = data.summary || {};
-        const hasIssues = (s.failed || 0) + (s.invalid || 0) + (s.skipped || 0) > 0;
-        setWaResult({ type: hasIssues ? 'warning' : 'success', text: formatSummary(s) });
       }
       await fetchGuests();
     } catch (err) {
-      setWaResult({ type: 'error', text: err.response?.data?.error || 'שגיאה בשליחת ההודעה' });
+      const status = err.response?.status;
+      if (status === 409) {
+        setWaResult({
+          type: 'error',
+          text: `\u05db\u05d1\u05e8 \u05e8\u05e6\u05d4 \u05e9\u05dc\u05d9\u05d7\u05d4 \u05de\u05e8\u05d5\u05d1\u05d4 \u05e4\u05e2\u05d9\u05dc\u05d4. \u05d4\u05de\u05ea\u05df/\u05d9 \u05dc\u05e1\u05d9\u05d5\u05de\u05d4 \u05d0\u05d5 \u05d1\u05d8\u05dc/\u05d9 \u05d0\u05d5\u05ea\u05d4 \u05d1\u05e2\u05de\u05d5\u05d3 \u201cWhatsApp \u05d1\u05e8\u05e7\u05e2\u201d.`,
+        });
+      } else {
+        setWaResult({ type: 'error', text: err.response?.data?.error || 'שגיאה בשליחת ההודעה' });
+      }
     }
     setWaSending(false);
   };
