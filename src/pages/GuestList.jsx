@@ -70,7 +70,7 @@ function GuestList() {
   const [waTarget, setWaTarget] = useState(null); // null = send to all, guest object = send to one
   // הודעת ברירת המחדל לכל המוזמנים בעברית — השפה מותאמת אוטומטית לפי ההזמנה עצמה (דרך שדה language בלד מוזמן).
   const DEFAULT_WA_MESSAGE = 'היי {name} 💍\nאתם מוזמנים לחתונה שלנו!\nלאישור הגעה:\n{link}';
-  const [waMessage] = useState(DEFAULT_WA_MESSAGE);
+  const [waMessage, setWaMessage] = useState(DEFAULT_WA_MESSAGE);
   const [waInvitationUrl, setWaInvitationUrl] = useState('');
   const [waSending, setWaSending] = useState(false);
   const [waResult, setWaResult] = useState(null);
@@ -737,7 +737,10 @@ function GuestList() {
   };
 
   const handleSendWhatsApp = async () => {
-    // הודעה קבועה — לא צריך לבדוק תוכן מהמשתמש.
+    if (!waMessage.trim()) {
+      setWaResult({ type: 'error', text: 'לא הוזנה הודעה' });
+      return;
+    }
 
     // בדיקת חיבור WhatsApp לפני כל שליחה
     if (!waConnected) {
@@ -1285,9 +1288,20 @@ function GuestList() {
                   הקישור ישלח אוטומטית עם מספר הטלפון של כל מוזמן — כך השם שלו יופיע אוטומטית באתר
                 </p>
               </div>
-              <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 8, padding: 10, background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 6 }}>
-                💡 ההודעה בוואצאפ תישלח בעברית עם קישור אישי לכל מוזמן. ההזמנה עצמה (הדף שייפתח) תוצג אוטומטית בשפה שמוגדרת למוזמן.
-              </p>
+              <div className="form-group">
+                <label>תוכן ההודעה</label>
+                <textarea
+                  rows={4}
+                  value={waMessage}
+                  onChange={(e) => setWaMessage(e.target.value)}
+                  placeholder={'היי {name} 💍\nאתם מוזמנים לחתונה שלנו!\nלאישור הגעה:\n{link}'}
+                  style={{ resize: 'vertical', width: '100%' }}
+                  dir="rtl"
+                />
+                <p style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>
+                  {'השתמשו ב-{name} לשם המוזמן ו-{link} לקישור האישי. ההודעה תישלח לכולם בעברית — ההזמנה עצמה (הדף שייפתח) תוצג בשפה שמוגדרת למוזמן.'}
+                </p>
+              </div>
               {waResult && (
                 <div style={{
                   padding: '10px 16px',
@@ -1307,7 +1321,7 @@ function GuestList() {
               <button
                 className="btn btn-whatsapp"
                 onClick={handleSendWhatsApp}
-                disabled={waSending}
+                disabled={waSending || !waMessage.trim()}
               >
                 {waSending ? 'שולח...' : <><HiOutlinePaperAirplane /> שלח בוואצאפ</>}
               </button>
