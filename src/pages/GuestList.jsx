@@ -33,6 +33,8 @@ function GuestList() {
   const [showModal, setShowModal] = useState(false);
   const [editingGuest, setEditingGuest] = useState(null);
   const [form, setForm] = useState({ fullName: '', phone: '', numberOfGuests: 1, side: 'חתן', status: 'ממתין', language: 'he', category: '', categoryDescription: '' });
+  const [formError, setFormError] = useState(null);
+  const [formSaving, setFormSaving] = useState(false);
   const [activeCategoryFilter, setActiveCategoryFilter] = useState('הכל');
   const [activeSideFilter, setActiveSideFilter] = useState('הכל');
   const [uploadMsg, setUploadMsg] = useState(null);
@@ -194,6 +196,7 @@ function GuestList() {
   const openAddModal = () => {
     setEditingGuest(null);
     setForm({ fullName: '', phone: '', numberOfGuests: 1, side: 'חתן', status: 'ממתין', language: 'he', category: '', categoryDescription: '' });
+    setFormError(null);
     setShowModal(true);
   };
 
@@ -209,17 +212,19 @@ function GuestList() {
       category: guest.category || '',
       categoryDescription: guest.categoryDescription || '',
     });
+    setFormError(null);
     setShowModal(true);
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setFormError(null);
     if (!form.fullName.trim()) {
-      setUploadMsg({ type: 'error', text: 'שם מלא הוא שדה חובה' });
-      setTimeout(() => setUploadMsg(null), 3000);
+      setFormError('שם מלא הוא שדה חובה');
       return;
     }
 
+    setFormSaving(true);
     try {
       if (editingGuest) {
         const { data } = await axios.put(`${API}/${editingGuest._id}`, form);
@@ -231,10 +236,12 @@ function GuestList() {
         setUploadMsg({ type: 'success', text: `${data.fullName} נוסף בהצלחה` });
       }
       setShowModal(false);
+      setTimeout(() => setUploadMsg(null), 4000);
     } catch (err) {
-      setUploadMsg({ type: 'error', text: err.response?.data?.error || 'שגיאה בשמירה — הטופס נשאר פתוח' });
+      console.error('[guest save error]', err);
+      setFormError(err.response?.data?.error || err.message || 'שגיאה בשמירה');
     }
-    setTimeout(() => setUploadMsg(null), 4000);
+    setFormSaving(false);
   };
 
   const deleteGuest = async (id) => {
@@ -1054,8 +1061,20 @@ function GuestList() {
             </div>
             <form onSubmit={handleSubmit}>
               <div className="modal-body">
-                <div className="form-group">
-                  <label>שם מלא</label>
+                {formError && (
+                  <div style={{
+                    background: '#fee2e2',
+                    color: '#991b1b',
+                    border: '1px solid #fca5a5',
+                    padding: '10px 14px',
+                    borderRadius: 8,
+                    marginBottom: 14,
+                    fontSize: 14,
+                    fontWeight: 500,
+                  }}>
+                    {formError}
+                  </div>
+                )}
                   <input
                     type="text"
                     value={form.fullName}
@@ -1134,8 +1153,8 @@ function GuestList() {
                 </div>
               </div>
               <div className="modal-footer">
-                <button type="submit" className="btn btn-primary">
-                  {editingGuest ? 'שמירת שינויים' : 'הוספה'}
+                <button type="submit" className="btn btn-primary" disabled={formSaving}>
+                  {formSaving ? 'שומר...' : (editingGuest ? 'שמירת שינויים' : 'הוספה')}
                 </button>
                 <button type="button" className="btn btn-outline" onClick={() => setShowModal(false)}>
                   ביטול
