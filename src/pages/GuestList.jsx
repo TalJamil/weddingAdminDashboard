@@ -18,6 +18,20 @@ const filters = ['הכל', 'מאושר', 'ממתין', 'לא מגיע'];
 
 const CATEGORY_OPTIONS = ['משפחה', 'חברים', 'צבא', 'עבודה', 'אחר'];
 
+// תצוגת טלפון בפורמט מקומי לפי שפה — לקריאה נוחה למשתמש
+// (במסד נשמר בפורמט בינלאומי בשביל WhatsApp)
+const formatPhoneForDisplay = (phone, language = 'he') => {
+  if (!phone) return '';
+  const digits = phone.toString().replace(/[^\d]/g, '');
+  if (language === 'he' && digits.startsWith('972')) {
+    return '0' + digits.slice(3);
+  }
+  if (language === 'it' && digits.startsWith('39')) {
+    return digits.slice(2);
+  }
+  return digits;
+};
+
 const categoryColors = {
   'משפחה': { bg: '#fce7f3', color: '#be185d', border: '#f9a8d4' },
   'חברים': { bg: '#dbeafe', color: '#1d4ed8', border: '#93c5fd' },
@@ -42,6 +56,9 @@ function GuestList() {
   const [showWaModal, setShowWaModal] = useState(false);
   const [waTarget, setWaTarget] = useState(null); // null = send to all, guest object = send to one
   const [waMessage, setWaMessage] = useState('');
+  const [waMessageEn, setWaMessageEn] = useState('');
+  const [waMessageIt, setWaMessageIt] = useState('');
+  const [waActiveLangTab, setWaActiveLangTab] = useState('he');
   const [waInvitationUrl, setWaInvitationUrl] = useState('');
   const [waSending, setWaSending] = useState(false);
   const [waResult, setWaResult] = useState(null);
@@ -204,7 +221,7 @@ function GuestList() {
     setEditingGuest(guest);
     setForm({
       fullName: guest.fullName,
-      phone: guest.phone,
+      phone: formatPhoneForDisplay(guest.phone, guest.language),
       numberOfGuests: guest.numberOfGuests,
       side: guest.side,
       status: guest.status,
@@ -521,7 +538,7 @@ function GuestList() {
       : guests;
     const data = rows.map(g => ({
       'שם מלא': g.fullName,
-      'טלפון': g.phone,
+      'טלפון': formatPhoneForDisplay(g.phone, g.language),
       'מספר אורחים': g.numberOfGuests,
       'צד': g.side,
       'סטטוס': g.status,
@@ -735,6 +752,12 @@ function GuestList() {
     setWaSending(true);
     setWaResult(null);
     const invUrl = waInvitationUrl.trim() || undefined;
+
+    // הרכבת מבנה ההודעה: אם יש תרגום לאנגלית/איטלקית — שלח object לשרת
+    const useMultilang = waMessageEn.trim() || waMessageIt.trim();
+    const messagePayload = useMultilang
+      ? { he: waMessage, en: waMessageEn.trim() || waMessage, it: waMessageIt.trim() || waMessage }
+      : waMessage;
     const formatSummary = (s, expected) => {
       const parts = [`נשלחו: ${s.sent}`];
       if (s.failed) parts.push(`נכשלו: ${s.failed}`);
@@ -749,16 +772,19 @@ function GuestList() {
     try {
       if (waTarget === 'selected') {
         const expectedCount = selectedIds.size;
-        const { data } = await axios.post(`${WA_API}/send-all`, { message: waMessage, invitationUrl: invUrl, guestIds: [...selectedIds] });
+        const { data } = await axios.post(`${WA_API}/send-all`, { message: messagePayload, invitationUrl: invUrl, guestIds: [...selectedIds] });
         const s = data.summary || {};
         const hasIssues = (s.failed || 0) + (s.invalid || 0) + (s.skipped || 0) > 0 || s.total !== expectedCount;
         setWaResult({ type: hasIssues ? 'warning' : 'success', text: formatSummary(s, expectedCount) });
         if (!hasIssues) setSelectedIds(new Set());
       } else if (waTarget) {
-        await axios.post(`${WA_API}/send`, { phone: waTarget.phone, message: waMessage, invitationUrl: invUrl });
+        // הודעה יחידה — בחירת הודעה לפי שפת המוזמן
+        const lang = waTarget.language || 'he';
+        const singleMsg = useMultilang ? messagePayload[lang] : waMessage;
+        await axios.post(`${WA_API}/send`, { phone: waTarget.phone, message: singleMsg, invitationUrl: invUrl });
         setWaResult({ type: 'success', text: `ההודעה נשלחה ל-${waTarget.fullName}` });
       } else {
-        const { data } = await axios.post(`${WA_API}/send-all`, { message: waMessage, invitationUrl: invUrl });
+        const { data } = await axios.post(`${WA_API}/send-all`, { message: messagePayload, invitationUrl: invUrl });
         const s = data.summary || {};
         const hasIssues = (s.failed || 0) + (s.invalid || 0) + (s.skipped || 0) > 0;
         setWaResult({ type: hasIssues ? 'warning' : 'success', text: formatSummary(s) });
@@ -1004,7 +1030,7 @@ function GuestList() {
                       })()}
                     </div>
                   </td>
-                  <td>{guest.phone}</td>
+                  <td>{formatPhoneForDisplay(guest.phone, guest.language)}</td>
                   <td>{guest.numberOfGuests}</td>
                   <td>{guest.side}</td>
                   <td><span className={`badge ${statusMap[guest.status]}`}>{guest.status}</span></td>
@@ -1201,15 +1227,65 @@ function GuestList() {
               </div>
               <div className="form-group">
                 <label>תוכן ההודעה</label>
-                <textarea
-                  rows={4}
-                  value={waMessage}
-                  onChange={(e) => setWaMessage(e.target.value)}
-                  placeholder={'היי {name} 💍\nאתם מוזמנים לחתונה שלנו!\nלאישור הגעה:\n{link}'}
-                  style={{ resize: 'vertical', width: '100%' }}
-                />
+                {/* טאבי שפה — מאפשרים להתאים מסר לפי שפת המוזמן */}
+                <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+                  {[
+                    { key: 'he', label: '🇮🇱 עברית' },
+                    { key: 'en', label: '🇬🇧 English' },
+                    { key: 'it', label: '🇮🇹 Italiano' },
+                  ].map(tab => (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setWaActiveLangTab(tab.key)}
+                      style={{
+                        padding: '6px 12px',
+                        fontSize: 12,
+                        borderRadius: 6,
+                        border: '1px solid',
+                        borderColor: waActiveLangTab === tab.key ? '#16a34a' : '#d1d5db',
+                        background: waActiveLangTab === tab.key ? '#f0fdf4' : '#fff',
+                        color: waActiveLangTab === tab.key ? '#15803d' : '#374151',
+                        fontWeight: waActiveLangTab === tab.key ? 600 : 400,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+                {waActiveLangTab === 'he' && (
+                  <textarea
+                    rows={4}
+                    value={waMessage}
+                    onChange={(e) => setWaMessage(e.target.value)}
+                    placeholder={'היי {name} 💍\nאתם מוזמנים לחתונה שלנו!\nלאישור הגעה:\n{link}'}
+                    style={{ resize: 'vertical', width: '100%' }}
+                    dir="rtl"
+                  />
+                )}
+                {waActiveLangTab === 'en' && (
+                  <textarea
+                    rows={4}
+                    value={waMessageEn}
+                    onChange={(e) => setWaMessageEn(e.target.value)}
+                    placeholder={'Hi {name} 💍\nYou are invited to our wedding!\nRSVP:\n{link}\n\n(Leave empty to use Hebrew message)'}
+                    style={{ resize: 'vertical', width: '100%' }}
+                    dir="ltr"
+                  />
+                )}
+                {waActiveLangTab === 'it' && (
+                  <textarea
+                    rows={4}
+                    value={waMessageIt}
+                    onChange={(e) => setWaMessageIt(e.target.value)}
+                    placeholder={'Ciao {name} 💍\nSiete invitati al nostro matrimonio!\nConfermate la presenza:\n{link}\n\n(Lascia vuoto per usare il messaggio in ebraico)'}
+                    style={{ resize: 'vertical', width: '100%' }}
+                    dir="ltr"
+                  />
+                )}
                 <p style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>
-                  {'השתמשו ב-{name} לשם המוזמן ו-{link} לקישור אישי עם אישור הגעה'}
+                  {'השתמשו ב-{name} לשם המוזמן ו-{link} לקישור אישי — לכל מוזמן יוצג הטקסט בשפה שלו'}
                 </p>
               </div>
               {waResult && (
