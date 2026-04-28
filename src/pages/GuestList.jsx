@@ -18,6 +18,8 @@ const filters = ['הכל', 'מאושר', 'ממתין', 'לא מגיע'];
 
 const CATEGORY_OPTIONS = ['משפחה', 'חברים', 'צבא', 'עבודה', 'אחר'];
 
+const pad2 = (n) => String(n ?? 0).padStart(2, '0');
+
 // תצוגת טלפון בפורמט מקומי לפי שפה — לקריאה נוחה למשתמש
 // (במסד נשמר בפורמט בינלאומי בשביל WhatsApp)
 const formatPhoneForDisplay = (phone, language = 'he') => {
@@ -770,13 +772,13 @@ function GuestList() {
           ``,
           `⏱ זמן משוער: ~${est.estimatedMinutes} דקות`,
           `📊 מכסה יומית: ${cfg.sentToday}/${cfg.dailyCap} (נותרו ${cfg.remainingDailyQuota})`,
-          `🕒 שעות פעילות: ${cfg.activeHourStart}:00-${cfg.activeHourEnd}:00 ${cfg.withinActiveHours ? '✓' : '✗ מחוץ לשעות'}`,
+          `🕒 שעות פעילות: ${pad2(cfg.activeHourStart)}:${pad2(cfg.activeMinuteStart || 0)}-${pad2(cfg.activeHourEnd)}:${pad2(cfg.activeMinuteEnd || 0)} ${cfg.withinActiveHours ? '✓' : '✗ מחוץ לשעות'}`,
           `🛡 הגנות: השהייה אקראית ${cfg.minDelayMs/1000}-${cfg.maxDelayMs/1000}s, הפסקה ${cfg.batchPauseMs/1000}s כל ${cfg.batchSize} הודעות, סימולציית הקלדה`,
           ``,
           `להמשיך?`,
         ];
         if (!cfg.withinActiveHours) {
-          setWaResult({ type: 'error', text: `שליחה אסורה מחוץ לשעות הפעילות (${cfg.activeHourStart}:00-${cfg.activeHourEnd}:00)` });
+          setWaResult({ type: 'error', text: `שליחה אסורה מחוץ לשעות הפעילות (${pad2(cfg.activeHourStart)}:${pad2(cfg.activeMinuteStart || 0)}-${pad2(cfg.activeHourEnd)}:${pad2(cfg.activeMinuteEnd || 0)})` });
           return;
         }
         if (cfg.remainingDailyQuota < count) {
