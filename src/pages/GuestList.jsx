@@ -23,13 +23,14 @@ const pad2 = (n) => String(n ?? 0).padStart(2, '0');
 
 // תצוגת טלפון בפורמט מקומי לפי שפה — לקריאה נוחה למשתמש
 // (במסד נשמר בפורמט בינלאומי בשביל WhatsApp)
-const formatPhoneForDisplay = (phone, language = 'he') => {
+// תצוגת המספר נקבעת לפי הספרות עצמן — לא לפי שפת המוזמן
+const formatPhoneForDisplay = (phone, _language) => {
   if (!phone) return '';
   const digits = phone.toString().replace(/[^\d]/g, '');
-  if (language === 'he' && digits.startsWith('972')) {
+  if (digits.startsWith('972')) {
     return '0' + digits.slice(3);
   }
-  if (language === 'it' && digits.startsWith('39')) {
+  if (digits.startsWith('39')) {
     return digits.slice(2);
   }
   return digits;
