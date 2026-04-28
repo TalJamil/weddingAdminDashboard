@@ -102,6 +102,7 @@ function GuestList() {
   const [waSending, setWaSending] = useState(false);
   const [waResult, setWaResult] = useState(null);
   const [waConnected, setWaConnected] = useState(false);
+  const [waAuthenticated, setWaAuthenticated] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
   const [qrCode, setQrCode] = useState(null);
   const [qrLoading, setQrLoading] = useState(false);
@@ -150,22 +151,24 @@ function GuestList() {
     }
   }, [guests, activeCategoryFilter]);
 
-  // Poll WhatsApp status every 5s when QR modal is open
+  // Poll WhatsApp status every 2s when QR modal is open
   useEffect(() => {
     if (!showQrModal) return;
     const interval = setInterval(async () => {
       try {
         const { data } = await axios.get(`${WA_API}/status`);
         setWaConnected(data.isReady);
+        setWaAuthenticated(!!data.isAuthenticated);
         if (data.isReady) {
-          setShowQrModal(false);
           setQrCode(null);
-        } else if (data.hasQR) {
+        } else if (!data.isAuthenticated && data.hasQR) {
           const qrRes = await axios.get(`${WA_API}/qr`);
           if (qrRes.data.qr) setQrCode(qrRes.data.qr);
+        } else if (data.isAuthenticated) {
+          setQrCode(null);
         }
       } catch {}
-    }, 5000);
+    }, 2000);
     return () => clearInterval(interval);
   }, [showQrModal]);
 
@@ -173,6 +176,7 @@ function GuestList() {
     try {
       const { data } = await axios.get(`${WA_API}/status`);
       setWaConnected(data.isReady);
+      setWaAuthenticated(!!data.isAuthenticated);
     } catch {}
   };
 
@@ -183,11 +187,12 @@ function GuestList() {
     try {
       const statusRes = await axios.get(`${WA_API}/status`);
       setWaConnected(statusRes.data.isReady);
+      setWaAuthenticated(!!statusRes.data.isAuthenticated);
       if (statusRes.data.isReady) {
         setQrLoading(false);
         return;
       }
-      if (statusRes.data.hasQR) {
+      if (!statusRes.data.isAuthenticated && statusRes.data.hasQR) {
         const qrRes = await axios.get(`${WA_API}/qr`);
         if (qrRes.data.qr) setQrCode(qrRes.data.qr);
       }
@@ -199,6 +204,7 @@ function GuestList() {
     try {
       await axios.post(`${WA_API}/logout`);
       setWaConnected(false);
+      setWaAuthenticated(false);
       setShowQrModal(false);
     } catch (err) {
       console.error('שגיאה בהתנתקות', err);
@@ -1730,7 +1736,7 @@ function GuestList() {
             <div className="modal-body" style={{ textAlign: 'center' }}>
               {waConnected ? (
                 <div className="wa-connected-box">
-                  <div style={{ fontSize: 48, marginBottom: 12 }}>\u2705</div>
+                  <div style={{ fontSize: 48, marginBottom: 12 }}>✅</div>
                   <h3 style={{ color: '#16a34a', marginBottom: 4 }}>WhatsApp מחובר!</h3>
                   <p style={{ color: 'var(--text-secondary)', fontSize: 13, marginBottom: 16 }}>אתה מוכן לשלוח הודעות</p>
                   <button
@@ -1739,6 +1745,13 @@ function GuestList() {
                   >
                     התנתק מ-WhatsApp
                   </button>
+                </div>
+              ) : waAuthenticated ? (
+                <div style={{ padding: '40px 0' }}>
+                  <div style={{ fontSize: 44, marginBottom: 12 }}>🔄</div>
+                  <h3 style={{ color: 'var(--primary, #c9a27a)', marginBottom: 6 }}>מתחבר...</h3>
+                  <p style={{ color: 'var(--text-secondary)', fontSize: 13 }}>הטלפון זוהה — ממתין לסיום הסנכרון</p>
+                  <p style={{ color: 'var(--text-secondary)', fontSize: 12, marginTop: 6 }}>(עשוי לקחת עד כדקה)</p>
                 </div>
               ) : qrLoading ? (
                 <p style={{ padding: '40px 0', color: 'var(--text-secondary)' }}>טוען QR Code...</p>
