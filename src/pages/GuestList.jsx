@@ -1524,12 +1524,12 @@ function GuestList() {
                 </span>
               </div>
               <div style={{ overflowX: 'auto', maxHeight: '55vh' }}>
-                <table className="guest-table" style={{ minWidth: 1100 }}>
+                <table className="guest-table" style={{ minWidth: 1300 }}>
                   <thead>
                     <tr>
                       <th style={{ width: 40 }}>#</th>
-                      <th>שם מלא *</th>
-                      <th>טלפון</th>
+                      <th style={{ minWidth: 240 }}>שם מלא *</th>
+                      <th style={{ minWidth: 200 }}>טלפון</th>
                       <th style={{ width: 90 }}>אורחים</th>
                       <th style={{ width: 100 }}>צד</th>
                       <th style={{ width: 120 }}>סטטוס</th>
@@ -1549,7 +1549,7 @@ function GuestList() {
                             value={row.fullName}
                             onChange={(e) => updateBulkRow(idx, 'fullName', e.target.value)}
                             placeholder="שם מלא"
-                            style={{ width: '100%' }}
+                            style={{ width: '100%', minWidth: 220, fontSize: 14, padding: '8px 10px' }}
                           />
                         </td>
                         <td>
