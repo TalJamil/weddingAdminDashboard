@@ -1258,6 +1258,11 @@ function GuestList() {
                         style={{ flex: 1 }}
                       />
                     </div>
+                    {form.phone && (
+                      <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 6, paddingRight: 4 }}>
+                        יישמר כ-WhatsApp: <strong style={{ direction: 'ltr', display: 'inline-block' }}>{buildPhoneForSubmit(form.phone, form.phonePrefix) || '—'}</strong>
+                      </div>
+                    )}
                   </div>
                   <div className="form-group">
                     <label>מספר אורחים</label>
