@@ -2,10 +2,12 @@ import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { HiOutlineCheck, HiOutlineXMark, HiOutlineTrash, HiOutlineShieldCheck, HiOutlineUser } from 'react-icons/hi2';
 import '../style/usermanagement.css';
+import { useDialog } from '../components/DialogProvider';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
 function UserManagement() {
+  const { confirm } = useDialog();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState(null);
@@ -88,7 +90,14 @@ function UserManagement() {
 
   const deleteUser = async (id, name) => {
     if (busyUserId) return;
-    if (!window.confirm(`למחוק את ${name}?`)) return;
+    const ok = await confirm({
+      title: 'מחיקת משתמש',
+      message: `למחוק את המשתמש ${name}?`,
+      confirmText: 'מחק',
+      cancelText: 'ביטול',
+      danger: true,
+    });
+    if (!ok) return;
     setBusyUserId(id);
     try {
       const token = localStorage.getItem('token');

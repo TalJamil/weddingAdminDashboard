@@ -3,6 +3,7 @@ import axios from 'axios';
 import * as XLSX from 'xlsx';
 import { HiOutlinePlus, HiOutlineTrash, HiOutlineMagnifyingGlass, HiOutlinePencilSquare, HiOutlineXMark, HiOutlineArrowDownTray } from 'react-icons/hi2';
 import '../style/seating.css';
+import { useDialog } from '../components/DialogProvider';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 const API = `${API_URL}/guests`;
@@ -37,6 +38,7 @@ function CategoryTag({ guest, size = 'sm' }) {
 }
 
 function SeatingArrangement() {
+  const { confirm, alert: alertDialog } = useDialog();
   const [guests, setGuests] = useState([]);
   const [tables, setTables] = useState([]);
   const [search, setSearch] = useState('');
@@ -96,10 +98,17 @@ function SeatingArrangement() {
   const removeTable = async (tableNumber) => {
     const table = tables.find(t => t.number === tableNumber);
     const occupied = table?.guestIds?.length || 0;
-    const msg = occupied > 0
-      ? `האם למחוק את שולחן ${tableNumber}? ${occupied} מוזמנים יוסרו מהשיבוץ.`
+    const message = occupied > 0
+      ? `למחוק את שולחן ${tableNumber}?\n${occupied} מוזמנים יוסרו מהשיבוץ.`
       : `למחוק את שולחן ${tableNumber}?`;
-    if (!window.confirm(msg)) return;
+    const ok = await confirm({
+      title: 'מחיקת שולחן',
+      message,
+      confirmText: 'מחק',
+      cancelText: 'ביטול',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await axios.delete(`${TABLES_API}/${tableNumber}`);
       setGuests(prev => prev.map(g =>
@@ -107,7 +116,7 @@ function SeatingArrangement() {
       ));
       setTables(prev => prev.filter(t => t.number !== tableNumber));
     } catch (err) {
-      alert(err.response?.data?.error || 'שגיאה במחיקת שולחן');
+      alertDialog({ title: 'שגיאה', message: err.response?.data?.error || 'שגיאה במחיקת שולחן', type: 'error' });
     }
   };
 

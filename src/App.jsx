@@ -11,6 +11,7 @@ import Blessings from './pages/Blessings';
 import UserManagement from './pages/UserManagement';
 import WhatsAppJobs from './pages/WhatsAppJobs';
 import AuthPage from './pages/AuthPage';
+import { DialogProvider } from './components/DialogProvider';
 import './style/global.css';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
@@ -81,27 +82,33 @@ function App() {
   }
 
   if (!user) {
-    return <AuthPage onLogin={handleLogin} />;
+    return (
+      <DialogProvider>
+        <AuthPage onLogin={handleLogin} />
+      </DialogProvider>
+    );
   }
 
   return (
-    <div className="app-layout">
-      <Navbar user={user} onLogout={handleLogout} />
-      <main className="main-content">
-        <Routes>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/guests" element={<GuestList />} />
-          <Route path="/seating" element={<SeatingArrangement />} />
-          <Route path="/design" element={<SiteDesign />} />
-          <Route path="/blessings" element={<Blessings />} />
-          <Route path="/changes" element={<Changes />} />
-          <Route path="/whatsapp" element={<WhatsAppJobs />} />
-          {user?.role === 'superadmin' && (
-            <Route path="/users" element={<UserManagement />} />
-          )}
-        </Routes>
-      </main>
-    </div>
+    <DialogProvider>
+      <div className="app-layout">
+        <Navbar user={user} onLogout={handleLogout} />
+        <main className="main-content">
+          <Routes>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/guests" element={<GuestList />} />
+            <Route path="/seating" element={<SeatingArrangement />} />
+            <Route path="/design" element={<SiteDesign />} />
+            <Route path="/blessings" element={<Blessings />} />
+            <Route path="/changes" element={<Changes />} />
+            <Route path="/whatsapp" element={<WhatsAppJobs />} />
+            {user?.role === 'superadmin' && (
+              <Route path="/users" element={<UserManagement />} />
+            )}
+          </Routes>
+        </main>
+      </div>
+    </DialogProvider>
   );
 }
 

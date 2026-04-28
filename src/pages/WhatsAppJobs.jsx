@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import axios from 'axios';
-import { HiOutlineArrowPath, HiOutlineXCircle, HiOutlineCheckCircle, HiOutlineExclamationTriangle, HiOutlineClock } from 'react-icons/hi2';
+import { HiOutlineArrowPath, HiOutlineXCircle, HiOutlineCheckCircle, HiOutlineExclamationTriangle, HiOutlineClock, HiOutlineTrash } from 'react-icons/hi2';
+import { useDialog } from '../components/DialogProvider';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 const WA_API = `${API_URL}/whatsapp`;
@@ -51,7 +52,9 @@ function WhatsAppJobs() {
   const [selected, setSelected] = useState(null);
   const [loading, setLoading] = useState(true);
   const [cancelling, setCancelling] = useState(false);
+  const [clearing, setClearing] = useState(false);
   const pollRef = useRef(null);
+  const { confirm, alert: alertDialog, toast } = useDialog();
 
   const fetchJobs = async () => {
     try {
@@ -94,16 +97,46 @@ function WhatsAppJobs() {
   }, [selectedId]);
 
   const handleCancel = async (jobId) => {
-    if (!window.confirm('לבטל את שליחת ה-WhatsApp הפעילה? המוזמנים שכבר נשלחו לא יבוטלו.')) return;
+    const ok = await confirm({
+      title: 'ביטול שליחה',
+      message: 'לבטל את שליחת ה-WhatsApp הפעילה?\nמוזמנים שכבר נשלחו לא יבוטלו.',
+      confirmText: 'כן, בטל',
+      cancelText: 'המשך שליחה',
+      danger: true,
+    });
+    if (!ok) return;
     setCancelling(true);
     try {
       await axios.post(`${WA_API}/jobs/${jobId}/cancel`);
       await fetchJobs();
       await fetchSelected(jobId);
+      toast({ message: 'השליחה בוטלה בהצלחה', type: 'success' });
     } catch (err) {
-      alert(err.response?.data?.error || 'לא ניתן לבטל');
+      alertDialog({ title: 'שגיאה', message: err.response?.data?.error || 'לא ניתן לבטל', type: 'error' });
     }
     setCancelling(false);
+  };
+
+  const handleClearLogs = async () => {
+    const ok = await confirm({
+      title: 'ניקוי היסטוריית שליחות',
+      message: 'למחוק את כל לוגי השליחות שהסתיימו? שליחות פעילות יישמרו.\nפעולה זו אינה הפיכה.',
+      confirmText: 'מחק הכל',
+      cancelText: 'ביטול',
+      danger: true,
+    });
+    if (!ok) return;
+    setClearing(true);
+    try {
+      const { data } = await axios.delete(`${WA_API}/jobs`);
+      setSelectedId(null);
+      setSelected(null);
+      await fetchJobs();
+      toast({ message: `נמחקו ${data.removed} לוגים`, type: 'success' });
+    } catch (err) {
+      alertDialog({ title: 'שגיאה', message: err.response?.data?.error || 'לא ניתן למחוק לוגים', type: 'error' });
+    }
+    setClearing(false);
   };
 
   const renderProgress = (j) => {
@@ -153,9 +186,27 @@ function WhatsAppJobs() {
         .spin { animation: spin 1.4s linear infinite; }
         @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
       `}</style>
-      <div className="page-header">
-        <h1>WhatsApp ברקע</h1>
-        <p>מעקב אחר שליחות מרובות פעילות והיסטוריית שליחות. הדף מתעדכן אוטומטית.</p>
+      <div className="page-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+        <div>
+          <h1 style={{ margin: 0 }}>WhatsApp ברקע</h1>
+          <p style={{ margin: '4px 0 0', color: '#6b7280' }}>מעקב אחר שליחות מרובות פעילות והיסטוריית שליחות. הדף מתעדכן אוטומטית.</p>
+        </div>
+        {jobs.length > 0 && (
+          <button
+            onClick={handleClearLogs}
+            disabled={clearing}
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: 8,
+              padding: '9px 16px', borderRadius: 8,
+              background: '#fff', border: '1px solid #fca5a5', color: '#b91c1c',
+              fontSize: 14, fontWeight: 600,
+              cursor: clearing ? 'not-allowed' : 'pointer',
+              opacity: clearing ? 0.6 : 1,
+            }}
+          >
+            <HiOutlineTrash /> {clearing ? 'מוחק...' : 'נקה לוגים'}
+          </button>
+        )}
       </div>
 
       {loading && jobs.length === 0 && (

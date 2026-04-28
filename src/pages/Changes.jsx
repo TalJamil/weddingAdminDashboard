@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { HiOutlinePlus, HiOutlinePencilSquare, HiOutlineTrash, HiOutlinePaintBrush } from 'react-icons/hi2';
 import '../style/changes.css';
+import { useDialog } from '../components/DialogProvider';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
@@ -37,6 +38,7 @@ function formatTimeAgo(dateStr) {
 }
 
 function Changes() {
+  const { confirm } = useDialog();
   const [filter, setFilter] = useState('all');
   const [changes, setChanges] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -60,7 +62,14 @@ function Changes() {
   }, [filter]);
 
   const handleDelete = async (id) => {
-    if (!window.confirm('האם למחוק את רשומת השינוי? פעולה זו מוחקת היסטוריה ואי אפשר לשחזר.')) return;
+    const ok = await confirm({
+      title: 'מחיקת רשומת היסטוריה',
+      message: 'למחוק את רשומת השינוי?\nהמחיקה היא קבועה ואי אפשר לשחזר.',
+      confirmText: 'מחק',
+      cancelText: 'ביטול',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await axios.delete(`${API_URL}/activity-log/${id}`);
       setChanges(prev => prev.filter(c => c._id !== id));

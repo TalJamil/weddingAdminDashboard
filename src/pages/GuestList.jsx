@@ -3,6 +3,7 @@ import axios from 'axios';
 import * as XLSX from 'xlsx';
 import { HiOutlineMagnifyingGlass, HiOutlinePencilSquare, HiOutlineTrash, HiOutlinePlus, HiOutlineXMark, HiOutlineArrowUpTray, HiOutlineArrowDownTray, HiOutlineChatBubbleLeftRight, HiOutlinePaperAirplane, HiOutlineSignal, HiOutlineQrCode, HiOutlineUserGroup } from 'react-icons/hi2';
 import '../style/guestlist.css';
+import { useDialog } from '../components/DialogProvider';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 const API = `${API_URL}/guests`;
@@ -78,6 +79,7 @@ const categoryColors = {
 };
 
 function GuestList() {
+  const { confirm, alert: alertDialog, toast } = useDialog();
   const [guests, setGuests] = useState([]);
   const [search, setSearch] = useState('');
   const [activeFilter, setActiveFilter] = useState('הכל');
@@ -307,7 +309,14 @@ function GuestList() {
   const deleteGuest = async (id) => {
     const guest = guests.find(g => g._id === id);
     const name = guest?.fullName || "מוזמן";
-    if (!window.confirm(`האם למחוק את ${name}? פעולה זו בלתי הפיכה.`)) return;
+    const ok = await confirm({
+      title: 'מחיקת מוזמן',
+      message: `למחוק את ${name}? פעולה זו בלתי הפיכה.`,
+      confirmText: 'מחק',
+      cancelText: 'ביטול',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await axios.delete(`${API}/${id}`);
       setGuests(prev => prev.filter(g => g._id !== id));
@@ -320,7 +329,14 @@ function GuestList() {
 
   const deleteSelectedGuests = async () => {
     if (selectedIds.size === 0) return;
-    if (!window.confirm(`האם אתה בטוח שברצונך למחוק ${selectedIds.size} מוזמנים נבחרים?`)) return;
+    const ok = await confirm({
+      title: 'מחיקת מוזמנים נבחרים',
+      message: `למחוק ${selectedIds.size} מוזמנים נבחרים?`,
+      confirmText: 'מחק',
+      cancelText: 'ביטול',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       const { data } = await axios.post(`${API}/bulk-delete`, { ids: [...selectedIds] });
       const deleted = new Set([...selectedIds]);
@@ -336,8 +352,15 @@ function GuestList() {
 
   const deleteAllGuests = async () => {
     if (guests.length === 0) return;
-    const txt = window.prompt(`פעולה זו תמחק את כל ${guests.length} המוזמנים באופן בלתי הפיך!\nלאישור הקלד: מחק הכל`);
-    if (txt !== 'מחק הכל') return;
+    const ok = await confirm({
+      title: 'מחיקת כל המוזמנים',
+      message: `פעולה זו תמחק את כל ${guests.length} המוזמנים באופן בלתי הפיך!`,
+      requireText: 'מחק הכל',
+      confirmText: 'מחק הכל',
+      cancelText: 'ביטול',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       const { data } = await axios.post(`${API}/bulk-delete`, { deleteAll: true });
       setGuests([]);
@@ -782,13 +805,32 @@ function GuestList() {
           return;
         }
         if (cfg.remainingDailyQuota < count) {
-          if (!window.confirm(`⚠ נותרו רק ${cfg.remainingDailyQuota} שליחות במכסה היומית מתוך ${count}. השאר ידולגו. להמשיך?`)) return;
-        } else if (!window.confirm(lines.join('\n'))) {
-          return;
+          const ok = await confirm({
+            title: 'מכסה יומית מוגבלת',
+            message: `נותרו רק ${cfg.remainingDailyQuota} שליחות במכסה היומית מתוך ${count}.\nהשאר ידולגו. להמשיך בכל זאת?`,
+            confirmText: 'כן, שלח',
+            cancelText: 'ביטול',
+            danger: true,
+          });
+          if (!ok) return;
+        } else {
+          const ok = await confirm({
+            title: 'אישור שליחת WhatsApp',
+            message: lines.join('\n'),
+            confirmText: 'התחל שליחה',
+            cancelText: 'ביטול',
+          });
+          if (!ok) return;
         }
       } catch {
         // אם ה-estimate נכשל — confirm פשוט
-        if (!window.confirm(`ההודעה תישלח ל-${count} מוזמנים. להמשיך?`)) return;
+        const ok = await confirm({
+          title: 'אישור שליחה',
+          message: `ההודעה תישלח ל-${count} מוזמנים. להמשיך?`,
+          confirmText: 'שלח',
+          cancelText: 'ביטול',
+        });
+        if (!ok) return;
       }
     }
 

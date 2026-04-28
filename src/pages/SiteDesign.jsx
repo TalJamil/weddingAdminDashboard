@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { HiOutlineSparkles, HiOutlineClock, HiOutlineMapPin, HiOutlineHeart, HiOutlineArrowPath, HiOutlinePhoto, HiOutlineArrowUpTray, HiOutlineTrash } from 'react-icons/hi2';
 import axios from 'axios';
 import '../style/sitedesign.css';
+import { useDialog } from '../components/DialogProvider';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 const API = `${API_URL}/site-config`;
@@ -178,6 +179,7 @@ const LABELS = {
 };
 
 function SiteDesign() {
+  const { confirm } = useDialog();
   const [config, setConfig] = useState(null);
   const [savedConfig, setSavedConfig] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -282,7 +284,14 @@ function SiteDesign() {
   };
 
   const handleResetDefaults = async (sectionKey) => {
-    if (!window.confirm(`לאפס את "${SECTIONS[sectionKey].label}" לברירת מחדל?`)) return;
+    const ok = await confirm({
+      title: 'איפוס לברירת מחדל',
+      message: `לאפס את "${SECTIONS[sectionKey].label}" לברירת המחדל?`,
+      confirmText: 'אפס',
+      cancelText: 'ביטול',
+      danger: true,
+    });
+    if (!ok) return;
     setSavingSection(sectionKey);
     setMessage(null);
     try {

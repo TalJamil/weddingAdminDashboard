@@ -3,11 +3,13 @@ import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { HiOutlineHome, HiOutlineUsers, HiOutlineTableCells, HiOutlinePaintBrush, HiOutlineClipboardDocumentList, HiOutlineArrowRightOnRectangle, HiOutlineShieldCheck, HiOutlineHeart, HiOutlinePaperAirplane } from 'react-icons/hi2';
 import '../style/navbar.css';
+import { useDialog } from './DialogProvider';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
 function Navbar({ user, onLogout }) {
   const [activeJob, setActiveJob] = useState(null);
+  const { confirm } = useDialog();
 
   useEffect(() => {
     let cancelled = false;
@@ -26,8 +28,15 @@ function Navbar({ user, onLogout }) {
     return () => { cancelled = true; clearInterval(id); };
   }, []);
 
-  const handleLogout = () => {
-    if (window.confirm('האם להתנתק?')) onLogout();
+  const handleLogout = async () => {
+    const ok = await confirm({
+      title: 'התנתקות',
+      message: 'האם להתנתק מהמערכת?',
+      confirmText: 'התנתק',
+      cancelText: 'ביטול',
+      danger: true,
+    });
+    if (ok) onLogout();
   };
 
   const activePct = activeJob && activeJob.total > 0

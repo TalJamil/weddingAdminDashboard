@@ -2,11 +2,13 @@ import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { HiOutlineTrash, HiOutlineHeart } from 'react-icons/hi2';
 import '../style/blessings.css';
+import { useDialog } from '../components/DialogProvider';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 const API = `${API_URL}/blessings`;
 
 function Blessings() {
+  const { confirm } = useDialog();
   const [blessings, setBlessings] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -30,7 +32,14 @@ function Blessings() {
 
   const deleteBlessing = async (id, fullName) => {
     if (deleting) return;
-    if (!window.confirm(`האם למחוק את הברכה מ-${fullName || 'מוזמן'}?`)) return;
+    const ok = await confirm({
+      title: 'מחיקת ברכה',
+      message: `למחוק את הברכה מ-${fullName || 'מוזמן'}?`,
+      confirmText: 'מחק',
+      cancelText: 'ביטול',
+      danger: true,
+    });
+    if (!ok) return;
     setDeleting(id);
     try {
       await axios.delete(`${API}/${id}`);
