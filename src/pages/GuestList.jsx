@@ -44,14 +44,14 @@ const PHONE_PREFIXES = [
 ];
 
 // זיהוי קידומת מתוך מספר שמור (כל הספרות, ללא +)
-const detectPrefix = (phone, fallbackLang = 'he') => {
+// ⚠️ לא נקבע לפי שפה! שפה היא רק לתוכן ההזמנה. הקידומת נקבעת *אך ורק* לפי הספרות שנשמרו.
+const detectPrefix = (phone, _fallbackLang) => {
   const d = (phone || '').toString().replace(/[^\d]/g, '');
   if (d.startsWith('972')) return '+972';
   if (d.startsWith('39')) return '+39';
   if (d.startsWith('44')) return '+44';
   if (d.startsWith('1')) return '+1';
-  // ברירת מחדל לפי שפה
-  if (fallbackLang === 'it') return '+39';
+  // ברירת מחדל קבועה — ישראל (לא תלוי בשפה)
   return '+972';
 };
 
