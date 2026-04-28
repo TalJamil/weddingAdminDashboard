@@ -55,7 +55,7 @@ const detectPrefix = (phone, fallbackLang = 'he') => {
   return '+972';
 };
 
-// חיתוך הקידומת מתוך המספר השמור והחזרת החלק המקומי בלבד (ללא 0 מוביל)
+// חיתוך הקידומת מתוך המספר השמור והחזרת החלק המקומי בלבד (ספרות בלבד)
 const stripPrefix = (phone, prefix) => {
   const d = (phone || '').toString().replace(/[^\d]/g, '');
   const p = (prefix || '').replace('+', '');
@@ -63,10 +63,35 @@ const stripPrefix = (phone, prefix) => {
   return d;
 };
 
-// הרכבת מספר לשליחה לשרת: מחזיר "+<prefix><local>" כדי שהבק-אנד יקבל אותו AS-IS
+// הרכבת מספר לשליחה לשרת:
+// • מוריד מקפים/רווחות מכל מקום
+// • אם המשתמש הקליד מספר עם + (בינלאומי) — עוברים אותו כמו שהוא, ללא תלוי בקידומת הנבחרת
+// • אם המספר כבר מתחיל בספרות קידומת המדינה — לא מוסיפים שוב
+// • אם מתחיל ב-0 (ישראלי/איטלקי מקומי) — מסירים את ה-0 ומחברים עם קידומת המדינה
 const buildPhoneForSubmit = (localValue, prefix) => {
-  const local = (localValue || '').toString().replace(/[^\d]/g, '').replace(/^0+/, '');
+  const raw = (localValue || '').toString().trim();
+
+  // משתמש הקליד מספר עם + מובנה — עוברים כמו שהוא (מסיר מקפים)
+  if (raw.startsWith('+')) {
+    const d = raw.replace(/[^\d]/g, '');
+    return d ? '+' + d : '';
+  }
+
+  // הסר כל תו שאינו ספרה (מקפ, רווח, סוגריים וכו')
+  const digits = raw.replace(/[^\d]/g, '');
+  if (!digits) return '';
+
+  const prefixDigits = (prefix || '+972').replace('+', '');
+
+  // אם המשתמש כבר צירף את קידומת המדינה לפני (למשל digits=972548370092 עם prefix=+972) — לא מוסיפים שוב
+  if (digits.startsWith(prefixDigits) && digits.length > prefixDigits.length + 4) {
+    return '+' + digits;
+  }
+
+  // הסר אפס מוביל (מספר מקומי ישראלי: 05... או איטלקי: 0...)
+  const local = digits.replace(/^0+/, '');
   if (!local) return '';
+
   return `${prefix || '+972'}${local}`;
 };
 
@@ -1217,8 +1242,18 @@ function GuestList() {
                       <input
                         type="tel"
                         value={form.phone}
-                        onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                        placeholder={form.phonePrefix === '+972' ? '050-0000000' : '3331234567'}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          // אם המשתמש הקליד מספר עם + בהתחלה — משנים קידומת אוטומטית
+                          if (val.startsWith('+')) {
+                            const detected = detectPrefix(val);
+                            const stripped = stripPrefix(val, detected);
+                            setForm({ ...form, phonePrefix: detected, phone: stripped });
+                          } else {
+                            setForm({ ...form, phone: val });
+                          }
+                        }}
+                        placeholder={form.phonePrefix === '+972' ? '05X-XXXXXXX' : form.phonePrefix === '+39' ? '3XX XXX XXXX' : 'XXXXXXXXXX'}
                         style={{ flex: 1 }}
                       />
                     </div>
@@ -1567,8 +1602,17 @@ function GuestList() {
                             <input
                               type="tel"
                               value={row.phone}
-                              onChange={(e) => updateBulkRow(idx, 'phone', e.target.value)}
-                              placeholder={row.phonePrefix === '+39' ? '3331234567' : '050-0000000'}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                if (val.startsWith('+')) {
+                                  const detected = detectPrefix(val);
+                                  const stripped = stripPrefix(val, detected);
+                                  setBulkRows(prev => prev.map((r, i) => i === idx ? { ...r, phonePrefix: detected, phone: stripped } : r));
+                                } else {
+                                  updateBulkRow(idx, 'phone', val);
+                                }
+                              }}
+                              placeholder={(row.phonePrefix || '+972') === '+39' ? '3XX XXX XXXX' : '05X-XXXXXXX'}
                               style={{ flex: 1, minWidth: 0 }}
                             />
                           </div>
