@@ -265,7 +265,27 @@ function GuestList() {
       const cleanedPhone = cleanPhoneInput(form.phone);
       const payload = { ...form, phone: cleanedPhone };
       if (editingGuest) {
-        const { data } = await axios.put(`${API}/${editingGuest._id}`, payload);
+        // ⚠️ status / numberOfGuests מנוהלים בנפרד דרך /rsvp כדי למנוע race condition
+        // (אדמין שערך טופס ובינתיים המוזמן אישר באתר — אין דריסה).
+        const { status: newStatus, numberOfGuests: newCount, ...editFields } = payload;
+        // הסרת blessing מטופס העריכה — הוא של המוזמן
+        delete editFields.blessing;
+
+        // שלב 1: עדכון פרטים כלליים (שם/טלפון/צד/שפה/קטגוריה וכו')
+        let { data } = await axios.put(`${API}/${editingGuest._id}`, editFields);
+
+        // שלב 2: אם הסטטוס או מספר האורחים השתנו דרך הטופס — עדכון אטומי דרך /rsvp
+        const statusChanged = newStatus && newStatus !== editingGuest.status;
+        const countChanged = Number(newCount) !== Number(editingGuest.numberOfGuests);
+        if (statusChanged || countChanged) {
+          const rsvpPayload = { status: newStatus || editingGuest.status };
+          if (rsvpPayload.status === 'מאושר' && Number(newCount) >= 1) {
+            rsvpPayload.numberOfGuests = Number(newCount);
+          }
+          const rsvpRes = await axios.patch(`${API}/${editingGuest._id}/rsvp`, rsvpPayload);
+          data = rsvpRes.data;
+        }
+
         setGuests(prev => prev.map(g => g._id === editingGuest._id ? data : g));
         setUploadMsg({ type: 'success', text: `${data.fullName} עודכן בהצלחה` });
       } else {
